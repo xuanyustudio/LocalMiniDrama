@@ -85,7 +85,8 @@ function defaultRunDeps(db, log) {
       return videoService.createGeneration(db, log, body);
     },
     synthesize(body) {
-      return ttsService.synthesize(db, log, body);
+      // ttsService.synthesize 需要显式 storage_base 才能落盘（storageRoot/audio），漏传会在供应商调用成功后 path.join(undefined) 崩溃
+      return ttsService.synthesize(db, log, { ...body, storage_base: getStorageRoot() });
     },
   };
 }
