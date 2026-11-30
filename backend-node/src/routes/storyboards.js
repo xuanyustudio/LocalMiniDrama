@@ -208,11 +208,14 @@ function formatClassicVideoNeighborBlock(label, row) {
  * 分镜主图路径：storyboards.local_path 常与图生记录不同步（图在 image_generations），按存在性解析。
  * @returns {string|null} storage 相对路径
  */
+/** storyboards.local_path 与视频管线共用：视频生成后会回写成 .mp4 等视频路径，不能当作分镜图 */
+const STORYBOARD_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+
 function resolveStoryboardImageLocalPath(db, storageBase, storyboardId, sbRow) {
   const normalizeRel = (rel) => (rel && String(rel).trim() ? String(rel).trim().replace(/^\//, '') : '');
   const tryRel = (rel) => {
     const r = normalizeRel(rel);
-    if (!r) return null;
+    if (!r || !STORYBOARD_IMAGE_EXTS.has(path.extname(r).toLowerCase())) return null;
     const abs = path.join(storageBase, r);
     return fs.existsSync(abs) ? r : null;
   };
