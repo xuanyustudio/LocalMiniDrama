@@ -1,0 +1,105 @@
+[
+  {
+    "service_type": "video",
+    "provider": "genmagic",
+    "api_protocol": "sora",
+    "name": "GenMagic 视频 (Seedance 2.5 / Veo 3.1 / Wan 3.0，海外按量付费)",
+    "base_url": "https://genmagic.co/api/v1",
+    "api_key": "gm_live_your_key_here",
+    "model": [
+      "bytedance/seedance-2.5",
+      "bytedance/seedance-2.0",
+      "google/veo-3.1-lite",
+      "alibaba/wan-3.0",
+      "sora-2"
+    ],
+    "default_model": "bytedance/seedance-2.5",
+    "endpoint": "/videos",
+    "query_endpoint": "/videos/{task_id}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "image",
+    "provider": "genmagic",
+    "api_protocol": "openai",
+    "name": "GenMagic 文生图 (Nano Banana 2.1 / GPT Image 2 / FLUX / Seedream 5.5)",
+    "base_url": "https://genmagic.co/api/v1",
+    "api_key": "gm_live_your_key_here",
+    "model": [
+      "google/gemini-nano-banana-2.1",
+      "openai/gpt-image-2",
+      "black-forest-labs/flux.2-pro",
+      "bytedance-seed/seedream-5-5"
+    ],
+    "default_model": "google/gemini-nano-banana-2.1",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "genmagic",
+    "api_protocol": "openai",
+    "name": "GenMagic 分镜图生图 (Nano Banana 2.1 / GPT Image 2 / Seedream 5.5)",
+    "base_url": "https://genmagic.co/api/v1",
+    "api_key": "gm_live_your_key_here",
+    "model": [
+      "google/gemini-nano-banana-2.1",
+      "openai/gpt-image-2",
+      "black-forest-labs/flux.2-pro",
+      "bytedance-seed/seedream-5-5"
+    ],
+    "default_model": "google/gemini-nano-banana-2.1",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "text",
+    "provider": "genmagic",
+    "api_protocol": "openai",
+    "name": "GenMagic LLM 剧本对话 (Claude / GPT-5 / DeepSeek)",
+    "base_url": "https://genmagic.co/api/v1/",
+    "api_key": "gm_live_your_key_here",
+    "model": [
+      "anthropic/claude-fable-5.2",
+      "openai/gpt-5-mini",
+      "deepseek/deepseek-v3.2"
+    ],
+    "default_model": "deepseek/deepseek-v3.2",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "tts",
+    "provider": "genmagic",
+    "api_protocol": "openai",
+    "name": "GenMagic OpenAI 兼容配音 TTS",
+    "base_url": "https://genmagic.co/api/v1",
+    "api_key": "gm_live_your_key_here",
+    "model": [
+      "openai/gpt-audio-mini",
+      "openai/gpt-audio"
+    ],
+    "default_model": "openai/gpt-audio-mini",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
