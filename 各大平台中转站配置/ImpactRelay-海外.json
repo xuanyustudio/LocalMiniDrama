@@ -1,0 +1,65 @@
+[
+  {
+    "service_type": "image",
+    "provider": "impactrelay",
+    "api_protocol": "openai",
+    "name": "Impact Relay 文生图 (FLUX.2 klein 免费 / Nano Banana 2.1 / Gemini Image)",
+    "base_url": "https://api.impact-relay.com/v1",
+    "api_key": "sk-imp-your_key_here",
+    "model": [
+      "flux-2-klein-4b",
+      "flux-2-klein-9b",
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-image",
+      "gemini-3-pro-image"
+    ],
+    "default_model": "flux-2-klein-4b",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "impactrelay",
+    "api_protocol": "openai",
+    "name": "Impact Relay 分镜图生图 (Gemini Image / Nano Banana 2.1)",
+    "base_url": "https://api.impact-relay.com/v1",
+    "api_key": "sk-imp-your_key_here",
+    "model": [
+      "gemini-3.1-flash-image",
+      "gemini-nano-banana-2.1",
+      "gemini-3-pro-image"
+    ],
+    "default_model": "gemini-3.1-flash-image",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "text",
+    "provider": "impactrelay",
+    "api_protocol": "openai",
+    "name": "Impact Relay LLM 剧本对话 (DeepSeek 免费 / Claude / GPT / Gemini)",
+    "base_url": "https://api.impact-relay.com/v1",
+    "api_key": "sk-imp-your_key_here",
+    "model": [
+      "deepseek-v4.1-flash-free",
+      "claude-sonnet-5-5",
+      "gpt-6.1-sol",
+      "gemini-3.8-flash"
+    ],
+    "default_model": "deepseek-v4.1-flash-free",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
