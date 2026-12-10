@@ -1,0 +1,24 @@
+[
+  {
+    "service_type": "text",
+    "provider": "atlascloud",
+    "api_protocol": "openai",
+    "name": "Atlas Cloud LLM 剧本对话 (DeepSeek / Qwen / Kimi / GLM)",
+    "base_url": "https://api.atlascloud.ai/v1",
+    "api_key": "your_atlascloud_api_key",
+    "model": [
+      "deepseek-ai/deepseek-v4-flash",
+      "deepseek-ai/deepseek-v4-pro",
+      "qwen/qwen3.7-plus",
+      "moonshotai/kimi-k3",
+      "zai-org/glm-5.2"
+    ],
+    "default_model": "deepseek-ai/deepseek-v4-flash",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
