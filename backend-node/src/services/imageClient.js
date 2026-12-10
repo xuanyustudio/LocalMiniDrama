@@ -8,6 +8,7 @@ const storageLayout = require('./storageLayout');
 const taskService = require('./taskService');
 const { loadConfig } = require('../config');
 const { postJSONWithTimeout } = require('./aiClient');
+const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId } = require('./modelId');
 const seedance2AssetGuards = require('../utils/seedance2AssetGuards');
 
@@ -91,6 +92,7 @@ function getProxyExpireHours() {
  */
 function inferProtocol(provider, model) {
   const p = String(provider || '').toLowerCase();
+  if (p === 'openrouter') return 'openrouter';
   if (p === 'dashscope' || p === 'qwen_image') return 'dashscope';
   if (p === 'nano_banana') return 'nano_banana';
   if (p === 'gemini' || p === 'google') return 'gemini';
@@ -100,6 +102,132 @@ function inferProtocol(provider, model) {
   if (/^kling-/i.test(model || '')) return 'kling';
   if (p === 'agnes' || /agnes-image|apihub\.agnes-ai\.com/i.test(String(model || ''))) return 'agnes';
   return 'openai';
+}
+
+const OPENROUTER_STANDARD_RATIOS = [
+  ['1:1', 1],
+  ['16:9', 16 / 9],
+  ['9:16', 9 / 16],
+  ['4:3', 4 / 3],
+  ['3:4', 3 / 4],
+  ['3:2', 3 / 2],
+  ['2:3', 2 / 3],
+  ['21:9', 21 / 9],
+];
+
+/** 将像素尺寸（如 1024x1792）或比例字串映射为 OpenRouter 支持的 aspect_ratio */
+function mapOpenRouterImageAspectRatio(size) {
+  const raw = String(size || '').trim();
+  if (!raw) return undefined;
+  if (/^\d+(?:\.\d+)?:\d+$/.test(raw)) return raw;
+  const m = /^(\d+)\s*[x*×]\s*(\d+)$/i.exec(raw);
+  if (!m) return undefined;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  if (!(w > 0 && h > 0)) return undefined;
+  const target = w / h;
+  let best = OPENROUTER_STANDARD_RATIOS[0][0];
+  let bestDiff = Infinity;
+  for (const [label, ratio] of OPENROUTER_STANDARD_RATIOS) {
+    const diff = Math.abs(ratio - target);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = label;
+    }
+  }
+  return best;
+}
+
+function buildOpenRouterImageBody({ model, prompt, size, referenceUrls = [] }) {
+  const aspectRatio = mapOpenRouterImageAspectRatio(size);
+  const refs = (referenceUrls || []).filter(Boolean).map((url) => ({
+    type: 'image_url',
+    image_url: { url },
+  }));
+  return {
+    model: model || 'black-forest-labs/flux.2-klein-4b',
+    prompt: prompt || '',
+    n: 1,
+    output_format: 'png',
+    ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+    ...(refs.length > 0 ? { input_references: refs } : {}),
+  };
+}
+
+async function callOpenRouterImageApi(config, log, opts) {
+  const { prompt, model, size, image_gen_id, reference_image_urls, files_base_url, storage_local_path } = opts;
+  const base = (config.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+  let ep = config.endpoint || '/images';
+  if (!ep.startsWith('/')) ep = '/' + ep;
+  const url = base + ep;
+
+  const rawRefs = Array.isArray(reference_image_urls) ? reference_image_urls.filter(Boolean) : [];
+  const resolvedRefs = rawRefs
+    .map((r) => (String(r).trim().startsWith('data:') ? String(r).trim() : resolveImageRef(r, files_base_url, storage_local_path)))
+    .filter(Boolean);
+
+  const body = buildOpenRouterImageBody({
+    model,
+    prompt,
+    size,
+    referenceUrls: resolvedRefs,
+  });
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + (config.api_key || ''),
+    ...getOpenRouterAttributionHeaders(config),
+  };
+
+  log.info('[OpenRouter] Image API request', {
+    url: url.slice(0, 60),
+    model: body.model,
+    image_gen_id,
+    aspect_ratio: body.aspect_ratio,
+    ref_count: resolvedRefs.length,
+  });
+
+  let raw;
+  let httpStatus;
+  try {
+    const out = await postJSONWithTimeout(url, headers, body, IMAGE_HTTP_TIMEOUT_MS);
+    httpStatus = out.statusCode;
+    raw = out.raw;
+  } catch (e) {
+    log.error('[OpenRouter] Image API network error', { image_gen_id, error: e.message, url: url.slice(0, 80) });
+    return {
+      error: e.message && e.message.includes('timeout')
+        ? e.message
+        : ('图片生成网络请求失败: ' + e.message),
+    };
+  }
+  if (httpStatus < 200 || httpStatus >= 300) {
+    log.error('[OpenRouter] Image API failed', { status: httpStatus, body: raw.slice(0, 300) });
+    let errMsg = '图片生成请求失败: ' + httpStatus;
+    try {
+      const errJson = JSON.parse(raw);
+      const msg = errJson.error?.message || errJson.message || errJson.error;
+      if (msg) errMsg += ' - ' + (typeof msg === 'string' ? msg : JSON.stringify(msg).slice(0, 200));
+    } catch (_) {
+      if (raw && raw.length) errMsg += ' - ' + raw.slice(0, 200);
+    }
+    return { error: errMsg };
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (_) {
+    return { error: '图片生成返回格式异常' };
+  }
+  const item = data.data && data.data[0];
+  let imageUrl = item && (item.url || item.image_url);
+  if (!imageUrl && item?.b64_json) {
+    const mime = item.media_type || 'image/png';
+    imageUrl = `data:${mime};base64,${String(item.b64_json).replace(/\s/g, '')}`;
+  }
+  if (!imageUrl) {
+    return { error: '未返回图片地址' };
+  }
+  return { image_url: imageUrl };
 }
 
 /**
@@ -1479,7 +1607,8 @@ async function callImageApi(db, log, opts) {
   const model = getModelFromConfig(config, preferredModel);
   const provider = (config.provider || '').toLowerCase();
   // api_protocol 显式指定接口规范，优先级高于 provider 推断；未设置时按 provider 自动判断
-  const protocol = (config.api_protocol || '').toLowerCase() || inferProtocol(provider, model);
+  const protocol = (config.api_protocol || '').toLowerCase()
+    || (isOpenRouterConfig(config) && !config.api_protocol ? 'openrouter' : inferProtocol(provider, model));
 
   // ── 参考图标签注入：为所有非 Gemini 模型将标签注入 prompt 文本 ─────────────────────────────
   // Gemini 通过 parts 结构处理（interleaved text+image），不需要文字注入。
@@ -1520,6 +1649,18 @@ async function callImageApi(db, log, opts) {
   const autoNegativePrompt = (refCountForNeg > 1 || isVolcOrSeedream) ? ANTI_SPLIT_NEGATIVE_PROMPT : '';
   const userNegFragment = (user_negative_prompt && String(user_negative_prompt).trim()) || '';
   const mergedNegativePrompt = mergeNegativePromptFragments(autoNegativePrompt, userNegFragment);
+
+  if (protocol === 'openrouter') {
+    return callOpenRouterImageApi(config, log, {
+      prompt: effectivePrompt,
+      model,
+      size,
+      image_gen_id,
+      reference_image_urls: opts.reference_image_urls,
+      files_base_url: opts.files_base_url,
+      storage_local_path: opts.storage_local_path,
+    });
+  }
 
   if (protocol === 'dashscope') {
     return callDashScopeImageApi(config, log, {
@@ -1620,6 +1761,7 @@ async function callImageApi(db, log, opts) {
   const openaiCompatHeaders = {
     'Content-Type': 'application/json',
     Authorization: 'Bearer ' + (config.api_key || ''),
+    ...getOpenRouterAttributionHeaders(config),
   };
   let raw;
   let httpStatus;
@@ -1998,4 +2140,7 @@ module.exports = {
   deleteProxyCache,
   isProxyUrlAlive,
   setProxyCache,
+  mapOpenRouterImageAspectRatio,
+  buildOpenRouterImageBody,
+  callOpenRouterImageApi,
 };
