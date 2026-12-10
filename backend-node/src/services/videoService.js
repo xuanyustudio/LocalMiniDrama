@@ -94,6 +94,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { randomUUID } = require('crypto');
 const videoClient = require('./videoClient');
+const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
 const taskService = require('./taskService');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const storageLayout = require('./storageLayout');
@@ -190,7 +191,8 @@ async function downloadVideoToLocal(storagePath, videoUrl, videoGenId, log, proj
     const name = `vg_${videoGenId}_${randomUUID().slice(0, 8)}.${ext}`;
     const filePath = path.join(dir, name);
     const apiKey = options && options.apiKey != null ? String(options.apiKey).trim() : '';
-    const headers = authHeadersForVideoDownload(apiKey);
+    const extraHeaders = options && options.extraHeaders && typeof options.extraHeaders === 'object' ? options.extraHeaders : {};
+    const headers = { ...authHeadersForVideoDownload(apiKey), ...extraHeaders };
     const got = await fetchVideoBytes(videoUrl, headers, log, videoGenId);
     if (!got.ok) {
       if (apiKey) return { error: got.error || `HTTP ${got.status || '?'}`, status: got.status };
@@ -322,7 +324,9 @@ async function finalizeSuccessfulVideo(db, log, videoGenId, row, rowForAspect, v
     if (row.task_id) taskService.updateTaskError(db, row.task_id, errMsg);
     return { ok: false, error: errMsg };
   }
-  const downloadOpts = requireAuthDownload ? { apiKey: config.api_key } : null;
+  const downloadOpts = requireAuthDownload
+    ? { apiKey: config.api_key, extraHeaders: getOpenRouterAttributionHeaders(config) }
+    : null;
   try {
     const cfg = require('../config').loadConfig();
     const storagePath = resolveStoragePath(cfg);
