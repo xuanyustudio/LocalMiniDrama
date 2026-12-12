@@ -1,0 +1,44 @@
+[
+  {
+    "service_type": "image",
+    "provider": "atlara",
+    "api_protocol": "openai",
+    "name": "Atlara 文生图 (FLUX.2 klein / Gemini Image)",
+    "base_url": "https://api.atlara.ai/v1",
+    "api_key": "sk-your_atlara_key_here",
+    "model": [
+      "black-forest-labs/flux.2-klein-4b",
+      "google/gemini-3.1-flash-image",
+      "google/gemini-3-pro-image"
+    ],
+    "default_model": "black-forest-labs/flux.2-klein-4b",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "text",
+    "provider": "atlara",
+    "api_protocol": "openai",
+    "name": "Atlara LLM 剧本对话 (DeepSeek / GLM / Claude / Gemini)",
+    "base_url": "https://api.atlara.ai/v1",
+    "api_key": "sk-your_atlara_key_here",
+    "model": [
+      "DeepSeek-V4.1-Flash",
+      "GLM-5.3",
+      "claude-haiku-5.5",
+      "sonnet-5.5",
+      "gemini-3.8-flash"
+    ],
+    "default_model": "DeepSeek-V4.1-Flash",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
