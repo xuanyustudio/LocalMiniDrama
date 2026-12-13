@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const aiConfigService = require('./aiConfigService');
+const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId, ARK_RETIRED_VIDEO_MODELS } = require('./modelId');
 let sharp; try { sharp = require('sharp'); } catch (_) { sharp = null; }
 const { uploadLocalImageToProxy, uploadToImageProxy } = require('./uploadService');
@@ -36,6 +37,7 @@ function inferVideoProtocol(provider) {
   if (p === 'xai' || p === 'grok') return 'xai';
   if (p === 'agnes') return 'agnes';
   if (p === 'minimax_h3') return 'minimax_h3';
+  if (p === 'openrouter') return 'openrouter';
   return 'openai';
 }
 
@@ -47,13 +49,16 @@ function isWorkbenchOhmybbHost(baseUrl) {
   return String(baseUrl || '').toLowerCase().includes('workbench.ohmybb.xyz');
 }
 
-/** 成片 URL 需带 API Key 下载（低价 Seedance2 / ohmybb content 地址） */
+/** 成片 URL 需带 API Key 下载（低价 Seedance2 / ohmybb / OpenRouter /videos/{id}/content 地址） */
 function needsAuthenticatedVideoDownload(config, provider, videoUrl) {
   if (isCheapSeedance2Provider(config?.provider || provider)) return true;
   if (isWorkbenchOhmybbHost(config?.base_url)) return true;
   const url = String(videoUrl || '');
   if (/workbench\.ohmybb\.xyz/i.test(url)) return true;
   if (/\/v1\/videos\/[^/]+\/content(?:\?|$)/i.test(url)) return true;
+  if ((isOpenRouterConfig(config) || isOpenRouterConfig(url)) && /\/videos\/[^/]+\/content(?:\?|$)/i.test(url)) {
+    return true;
+  }
   return false;
 }
 
@@ -187,7 +192,8 @@ function resolveVideoProtocol(config, modelHint) {
     '';
   const modelLower = String(modelCand || '').toLowerCase();
   if (!explicit && protocol === 'openai') {
-    if (/api\.x\.ai(\/|$)/.test(baseLower)) protocol = 'xai';
+    if (isOpenRouterConfig(config)) protocol = 'openrouter';
+    else if (/api\.x\.ai(\/|$)/.test(baseLower)) protocol = 'xai';
     else if (/grok-imagine|grok.*video/.test(modelLower)) protocol = 'xai';
     else if (provider === 'agnes' || /agnes-video|apihub\.agnes-ai\.com/i.test(baseLower)) protocol = 'agnes';
   }
@@ -1216,6 +1222,7 @@ function buildQueryUrl(config, taskId, extras = {}) {
   const base = (config.base_url || '').replace(/\/$/, '');
   let defaultEp;
   if (isSora) defaultEp = '/v1/videos/{taskId}';
+  else if (proto === 'openrouter') defaultEp = '/videos/{taskId}';
   else if (proto === 'xai') defaultEp = '/v1/videos/{taskId}';
   else if (proto === 'veo3') defaultEp = '/v1/video/query?id={taskId}';
   else if (isDashScope) defaultEp = '/api/v1/tasks/{taskId}';
@@ -3001,6 +3008,141 @@ async function resolveSoraImageToDataUrl(rawUrl, storage_local_path, log, video_
   }
 }
 
+function buildOpenRouterVideoBody({
+  model,
+  prompt,
+  duration,
+  aspect_ratio,
+  resolution,
+  seed,
+  firstFrameUrl,
+  lastFrameUrl,
+}) {
+  const durNum = Math.round(Number(duration) || 5);
+  const clampedDur = Math.max(1, Math.min(15, durNum));
+  const frameImages = [];
+  if (firstFrameUrl) {
+    frameImages.push({
+      type: 'image_url',
+      image_url: { url: firstFrameUrl },
+      frame_type: 'first_frame',
+    });
+  }
+  if (lastFrameUrl && lastFrameUrl !== firstFrameUrl) {
+    frameImages.push({
+      type: 'image_url',
+      image_url: { url: lastFrameUrl },
+      frame_type: 'last_frame',
+    });
+  }
+  return {
+    model: model || 'x-ai/grok-imagine-video-1.5-lite',
+    prompt: prompt || '',
+    duration: clampedDur,
+    aspect_ratio: aspect_ratio || '16:9',
+    ...(resolution ? { resolution } : {}),
+    ...(seed != null ? { seed: Number(seed) } : {}),
+    ...(frameImages.length > 0 ? { frame_images: frameImages } : {}),
+  };
+}
+
+async function callOpenRouterVideoApi(config, log, opts) {
+  const {
+    prompt,
+    model,
+    duration,
+    aspect_ratio,
+    resolution,
+    seed,
+    image_url,
+    first_frame_url,
+    last_frame_url,
+    first_frame_local_path,
+    last_frame_local_path,
+    storage_local_path,
+    video_gen_id,
+  } = opts;
+
+  const base = (config.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+  let ep = config.endpoint || '/videos';
+  if (!ep.startsWith('/')) ep = '/' + ep;
+  const url = base + ep;
+
+  const rawFirst = (first_frame_url || first_frame_local_path || image_url || '').toString().trim();
+  const rawLast = (last_frame_url || last_frame_local_path || '').toString().trim();
+  const firstFrameUrl = rawFirst
+    ? await resolveSoraImageToDataUrl(rawFirst, storage_local_path, log, video_gen_id, 0)
+    : null;
+  const lastFrameUrl = rawLast
+    ? await resolveSoraImageToDataUrl(rawLast, storage_local_path, log, video_gen_id, 1)
+    : null;
+
+  const body = buildOpenRouterVideoBody({
+    model: model || getModelFromConfig(config) || 'x-ai/grok-imagine-video-1.5-lite',
+    prompt,
+    duration,
+    aspect_ratio,
+    resolution,
+    seed,
+    firstFrameUrl,
+    lastFrameUrl,
+  });
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + (config.api_key || ''),
+    ...getOpenRouterAttributionHeaders(config),
+  };
+
+  log.info('[OpenRouter] Video POST', {
+    video_gen_id,
+    url,
+    model: body.model,
+    duration: body.duration,
+    aspect_ratio: body.aspect_ratio,
+    has_frames: Array.isArray(body.frame_images) ? body.frame_images.length : 0,
+  });
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  const raw = await res.text();
+  if (!res.ok) {
+    let errMsg = 'OpenRouter 视频生成请求失败: ' + res.status;
+    try {
+      const errJson = JSON.parse(raw);
+      const msg = errJson.error?.message || errJson.message || errJson.error;
+      if (msg) errMsg += ' - ' + (typeof msg === 'string' ? msg : JSON.stringify(msg).slice(0, 200));
+    } catch (_) {
+      if (raw) errMsg += ' - ' + raw.slice(0, 200);
+    }
+    return { error: errMsg };
+  }
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return { error: 'OpenRouter 响应解析失败: ' + e.message + ' | raw: ' + raw.slice(0, 200) };
+  }
+
+  const directUrl =
+    coerceHttpVideoUrl(data.urls?.[0]) ||
+    coerceHttpVideoUrl(data.unsigned_urls?.[0]) ||
+    pickProxyVideoUrl(data);
+  if (directUrl) {
+    return { video_url: directUrl };
+  }
+
+  const taskId = data.id || data.task_id || data.data?.id || data.data?.task_id;
+  if (taskId) {
+    return { task_id: String(taskId), status: data.status || 'pending' };
+  }
+
+  return { error: 'OpenRouter 未返回 task_id 或 video_url: ' + JSON.stringify(data).slice(0, 300) };
+}
+
 async function callSoraVideoApi(config, log, opts) {
   const {
     prompt,
@@ -4404,6 +4546,25 @@ async function callVideoApi(db, log, opts) {
     });
   }
 
+  // OpenRouter protocol (api_protocol = 'openrouter')
+  if (protocol === 'openrouter') {
+    return callOpenRouterVideoApi(config, log, {
+      prompt,
+      model,
+      duration: opts.duration,
+      aspect_ratio,
+      resolution: opts.resolution,
+      seed: opts.seed,
+      image_url: opts.image_url,
+      first_frame_url: opts.first_frame_url,
+      last_frame_url: opts.last_frame_url,
+      first_frame_local_path: opts.first_frame_local_path,
+      last_frame_local_path: opts.last_frame_local_path,
+      storage_local_path: opts.storage_local_path,
+      video_gen_id: opts.video_gen_id,
+    });
+  }
+
   // Sora protocol (api_protocol = 'sora')
   if (protocol === 'sora') {
     return callSoraVideoApi(config, log, {
@@ -4610,6 +4771,7 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
   const isGemini = protocol === 'gemini';
   const isVidu = protocol === 'vidu';
   const isSora = protocol === 'sora';
+  const isOpenRouter = protocol === 'openrouter';
   const isAgnes = protocol === 'agnes';
   const isMinimaxH3 = protocol === 'minimax_h3';
   const isKling = protocol === 'kling';
@@ -4711,7 +4873,10 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
         headers = { Authorization: (isOfficialVidu ? 'Token ' : 'Bearer ') + (config.api_key || '') };
       } else {
         url = queryUrl();
-        headers = { Authorization: 'Bearer ' + (config.api_key || '') };
+        headers = {
+          Authorization: 'Bearer ' + (config.api_key || ''),
+          ...getOpenRouterAttributionHeaders(config),
+        };
       }
       const pollRound = attempt + 1;
       log.info('[poll] 发起查询', { video_gen_id: videoGenId, round: pollRound, url });
@@ -4818,6 +4983,33 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
         if (status === 'succeeded' || status === 'completed' || status === 'done') {
           log.warn('[Veo3 poll] completed but no video_url', { data: JSON.stringify(data).slice(0, 500) });
           return { error: 'Veo3 completed but no video URL: ' + JSON.stringify(data).slice(0, 300) };
+        }
+        continue;
+      }
+
+      if (isOpenRouter) {
+        const status = extractPollTaskStatus(data);
+        log.info('[OpenRouter poll] 状态', { video_gen_id: videoGenId, attempt, status, id: data.id || pollTaskId });
+        if (isPollTaskFailed(status)) {
+          const msg = extractPollFailureMessage(data) || 'OpenRouter 视频任务失败';
+          log.warn('[OpenRouter poll] 任务失败', { video_gen_id: videoGenId, msg });
+          return { error: String(msg).slice(0, 500) };
+        }
+        const signedUrl = coerceHttpVideoUrl(data.urls?.[0]) || pickProxyVideoUrl(data);
+        const unsignedUrl = coerceHttpVideoUrl(data.unsigned_urls?.[0]);
+        if (signedUrl) {
+          log.info('[OpenRouter poll] 完成 (signed url)', { video_gen_id: videoGenId, video_url: signedUrl });
+          return { video_url: signedUrl };
+        }
+        if (unsignedUrl) {
+          log.info('[OpenRouter poll] 完成 (unsigned url)', { video_gen_id: videoGenId, video_url: unsignedUrl });
+          return { video_url: unsignedUrl };
+        }
+        if (status === 'succeeded' || status === 'completed' || status === 'done') {
+          const base = (config.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
+          const contentUrl = `${base}/videos/${encodeURIComponent(data.id || pollTaskId)}/content`;
+          log.info('[OpenRouter poll] 完成 (content fallback)', { video_gen_id: videoGenId, video_url: contentUrl });
+          return { video_url: contentUrl };
         }
         continue;
       }
@@ -5081,4 +5273,6 @@ module.exports = {
   buildCheapSeedance2ContentUrl,
   resolveVolcClassicImage,
   loadViduReferenceImageBuffer,
+  buildOpenRouterVideoBody,
+  callOpenRouterVideoApi,
 };

@@ -10,6 +10,7 @@ function normalizeApiKeyForService(serviceType, apiKey) {
   return apiKey;
 }
 const { applyDeepSeekConnectivityOptions } = require('./deepseekConfig');
+const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -117,6 +118,13 @@ function createConfig(db, log, req) {
     } else if (p === 'cheap_seedance2' && st === 'video') {
       endpoint = '/v1/videos';
       queryEndpoint = '/v1/videos/{taskId}';
+    } else if (p === 'openrouter') {
+      if (st === 'text') endpoint = '/chat/completions';
+      else if (st === 'image' || st === 'storyboard_image') endpoint = '/images';
+      else if (st === 'video') {
+        endpoint = '/videos';
+        queryEndpoint = '/videos/{taskId}';
+      } else if (st === 'tts') endpoint = '/audio/speech';
     }
   }
   const defaultModel = storedDefaultModel(req.base_url, req.default_model);
@@ -268,6 +276,29 @@ async function testConnection(opts) {
   const provider = (opts.provider || 'openai').toLowerCase();
   const serviceType = (opts.service_type || '').toLowerCase();
   let endpoint = opts.endpoint || '';
+
+  // --- OpenRouter：零成本校验 Key（GET /api/v1/key）---
+  if (isOpenRouterConfig(opts)) {
+    const keyUrl = base.replace(/\/(chat\/completions|images|videos|audio\/speech)$/, '') + '/key';
+    const res = await fetch(keyUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + (opts.api_key || ''),
+        ...getOpenRouterAttributionHeaders(opts),
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.text();
+      let errMsg = `API Key 无效 (${res.status})`;
+      try { const j = JSON.parse(text); errMsg = j.error?.message || j.message || errMsg; } catch {}
+      throw new Error(errMsg);
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`请求失败: ${res.status} ${text.slice(0, 200)}`);
+    }
+    return;
+  }
 
   // --- NanoBanana ---
   if (provider === 'nano_banana') {

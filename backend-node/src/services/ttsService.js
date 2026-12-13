@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 
 /**
  * 使用 MiniMax T2A v2 合成语音
@@ -69,7 +70,7 @@ async function synthesizeWithMinimax(text, voiceId, apiKey, groupId, model) {
  * 使用 OpenAI TTS API 合成语音（兼容所有 OpenAI 格式的代理）
  * POST {base_url}/audio/speech  body: { model, input, voice, response_format, speed }
  */
-async function synthesizeWithOpenai(text, voice, apiKey, baseUrl, model, speed) {
+async function synthesizeWithOpenai(text, voice, apiKey, baseUrl, model, speed, extraHeaders = {}) {
   const url = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '') + '/audio/speech';
   const body = JSON.stringify({
     model: model || 'tts-1',
@@ -90,6 +91,7 @@ async function synthesizeWithOpenai(text, voice, apiKey, baseUrl, model, speed) 
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body),
         ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {}),
+        ...extraHeaders,
       },
     };
     const req = mod.request(reqOpts, (res) => {
@@ -144,6 +146,16 @@ async function synthesize(db, log, { text, storyboard_id, config, storage_base, 
       groupId,
       ttsModel || 'speech-02-hd'
     );
+  } else if (provider === 'openrouter' || isOpenRouterConfig(ttsConfig)) {
+    audioBuffer = await synthesizeWithOpenai(
+      text,
+      voiceId || 'bm_george',
+      ttsConfig.api_key,
+      ttsConfig.base_url || 'https://openrouter.ai/api/v1',
+      ttsModel || 'hexgrad/kokoro-82m',
+      finalSpeed,
+      getOpenRouterAttributionHeaders(ttsConfig)
+    );
   } else if (provider === 'openai' || ttsConfig.base_url) {
     console.log('==c sxy synthesizeWithOpenai', text, voiceId, ttsConfig.api_key, ttsConfig.base_url, ttsModel, finalSpeed);
     audioBuffer = await synthesizeWithOpenai(
@@ -152,10 +164,11 @@ async function synthesize(db, log, { text, storyboard_id, config, storage_base, 
       ttsConfig.api_key,
       ttsConfig.base_url,
       ttsModel || 'tts-1',
-      finalSpeed
+      finalSpeed,
+      getOpenRouterAttributionHeaders(ttsConfig)
     );
   } else {
-    throw new Error(`不支持的 TTS provider: ${provider}，目前支持 openai、minimax`);
+    throw new Error(`不支持的 TTS provider: ${provider}，目前支持 openai、minimax、openrouter`);
   }
 
   // 保存到本地

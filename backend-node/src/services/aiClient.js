@@ -1,6 +1,7 @@
 // 与 Go pkg/ai + application/services/ai_service 对齐：读取 ai_service_configs，调用 OpenAI 兼容的 chat completions
 const aiConfigService = require('./aiConfigService');
 const { applyDeepSeekChatOptions } = require('./deepseekConfig');
+const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId, remapArkModelId } = require('./modelId');
 const https = require('https');
 const http = require('http');
@@ -466,8 +467,12 @@ async function generateText(db, log, serviceType, userPrompt, systemPrompt, opti
     // 调用者提供的流式回调（如分镜增量解析），传入当前已积累的完整文本
     if (streamCallback && accumulated) streamCallback(accumulated);
   };
+  const textHeaders = {
+    Authorization: 'Bearer ' + (config.api_key || ''),
+    ...getOpenRouterAttributionHeaders(config),
+  };
   const send = (b) =>
-    postJSONStream(url, { Authorization: 'Bearer ' + (config.api_key || '') }, b, 60000, onProgress);
+    postJSONStream(url, textHeaders, b, 60000, onProgress);
   let res;
   try {
     res = await send(body);
@@ -579,8 +584,12 @@ async function streamGenerateText(db, log, serviceType, userPrompt, systemPrompt
     lastLen = accumulated.length;
     if (onDelta && delta) onDelta(delta);
   };
+  const streamHeaders = {
+    Authorization: 'Bearer ' + (config.api_key || ''),
+    ...getOpenRouterAttributionHeaders(config),
+  };
   const send = (b) =>
-    postJSONStream(url, { Authorization: 'Bearer ' + (config.api_key || '') }, b, silenceMs, onProgress);
+    postJSONStream(url, streamHeaders, b, silenceMs, onProgress);
   let res;
   try {
     res = await send(body);
@@ -726,7 +735,11 @@ async function generateTextWithVision(db, log, serviceType, userPrompt, systemPr
   let res;
   try {
     // 使用非流式请求：视觉分析响应短，且流式对推理模型（o1/o3/o4）和部分代理兼容性差
-    res = await postJSONNonStream(url, { Authorization: 'Bearer ' + (config.api_key || '') }, requestBody, 120000);
+    const visionHeaders = {
+      Authorization: 'Bearer ' + (config.api_key || ''),
+      ...getOpenRouterAttributionHeaders(config),
+    };
+    res = await postJSONNonStream(url, visionHeaders, requestBody, 120000);
   } catch (httpErr) {
     log.error('[Vision] HTTP 请求失败', { model, url: url.slice(0, 80), error: httpErr.message });
     throw httpErr;
