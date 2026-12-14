@@ -11,6 +11,7 @@ function normalizeApiKeyForService(serviceType, apiKey) {
 }
 const { applyDeepSeekConnectivityOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
+const { isWanyouConfig, catalogUrlFromBase, filterWanyouCatalogModels } = require('./wanyouConfig');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -125,6 +126,13 @@ function createConfig(db, log, req) {
         endpoint = '/videos';
         queryEndpoint = '/videos/{taskId}';
       } else if (st === 'tts') endpoint = '/audio/speech';
+    } else if (p === 'wanyou') {
+      if (st === 'text') endpoint = '/chat/completions';
+      else if (st === 'image' || st === 'storyboard_image') endpoint = '/images/generations';
+      else if (st === 'video') {
+        endpoint = '/videos';
+        queryEndpoint = '/videos/{taskId}';
+      }
     }
   }
   const defaultModel = storedDefaultModel(req.base_url, req.default_model);
@@ -285,6 +293,29 @@ async function testConnection(opts) {
       headers: {
         Authorization: 'Bearer ' + (opts.api_key || ''),
         ...getOpenRouterAttributionHeaders(opts),
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.text();
+      let errMsg = `API Key 无效 (${res.status})`;
+      try { const j = JSON.parse(text); errMsg = j.error?.message || j.message || errMsg; } catch {}
+      throw new Error(errMsg);
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`请求失败: ${res.status} ${text.slice(0, 200)}`);
+    }
+    return;
+  }
+
+  // --- 万有引力 API (lxmone.xyz)：零成本校验 Key（GET /v1/models）---
+  if (isWanyouConfig(opts)) {
+    const modelsUrl = base.replace(/\/(chat\/completions|images\/generations|images\/edits|videos)$/, '') + '/models';
+    const res = await fetch(modelsUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + (opts.api_key || ''),
+        Accept: 'application/json',
       },
     });
     if (res.status === 401 || res.status === 403) {
@@ -613,6 +644,68 @@ function bulkUpdateApiKey(db, log, newKey) {
   return info.changes;
 }
 
+/**
+ * 拉取远程在线模型列表：
+ * - 万有引力 API (lxmone.xyz)：拉取免密钥实时目录 GET /api/v1/docs/model-catalog，按 available===true 与 service_type 精确筛选；
+ * - 其他 OpenAI 兼容供应商：拉取 GET {base_url}/models，兼容常见中转站动态同步上下架模型。
+ */
+async function fetchRemoteModels(opts = {}) {
+  const base = String(opts.base_url || '').trim().replace(/\/+$/, '');
+  const serviceType = String(opts.service_type || '').trim().toLowerCase();
+  if (isWanyouConfig(opts)) {
+    const catalogUrl = catalogUrlFromBase(base);
+    const res = await fetch(catalogUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`拉取在线模型目录失败 (${res.status}): ${text.slice(0, 200)}`);
+    }
+    const body = await res.json();
+    const payload = body && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : body;
+    const rawModels = Array.isArray(payload?.models) ? payload.models : [];
+    const models = filterWanyouCatalogModels(rawModels, serviceType);
+    return { source: 'wanyou_catalog', models };
+  }
+
+  if (!base) {
+    throw new Error('请先填写 Base URL');
+  }
+  const cleanBase = base.replace(/\/(chat\/completions|images\/generations|images\/edits|images|videos|audio\/speech)$/, '');
+  const modelsUrl = cleanBase.endsWith('/models') ? cleanBase : `${cleanBase}/models`;
+  const headers = { Accept: 'application/json' };
+  if (opts.api_key) {
+    headers.Authorization = 'Bearer ' + String(opts.api_key).trim();
+  }
+  if (isOpenRouterConfig(opts)) {
+    Object.assign(headers, getOpenRouterAttributionHeaders(opts));
+  }
+  const res = await fetch(modelsUrl, { method: 'GET', headers });
+  if (res.status === 401 || res.status === 403) {
+    const text = await res.text().catch(() => '');
+    let errMsg = `API Key 无效或无权访问模型列表 (${res.status})`;
+    try { const j = JSON.parse(text); errMsg = j.error?.message || j.message || errMsg; } catch {}
+    throw new Error(errMsg);
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`拉取模型列表失败 (${res.status}): ${text.slice(0, 200)}`);
+  }
+  const body = await res.json();
+  const rawList = Array.isArray(body?.data) ? body.data : (Array.isArray(body?.models) ? body.models : []);
+  const seen = new Set();
+  const models = [];
+  for (const item of rawList) {
+    const id = typeof item === 'string' ? item.trim() : String(item?.id || item?.name || '').trim();
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      models.push(id);
+    }
+  }
+  return { source: 'openai_models', models };
+}
+
 module.exports = {
   listConfigs,
   getConfig,
@@ -620,6 +713,7 @@ module.exports = {
   updateConfig,
   deleteConfig,
   testConnection,
+  fetchRemoteModels,
   getVendorLockStatus,
   applyVendorLock,
   bulkUpdateApiKey,

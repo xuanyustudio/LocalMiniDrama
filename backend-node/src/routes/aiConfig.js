@@ -182,6 +182,26 @@ function listJimeng2MaterialAssets(log) {
   };
 }
 
+function fetchModels(log) {
+  return async (req, res) => {
+    const body = req.body || {};
+    try {
+      const data = await aiConfigService.fetchRemoteModels({
+        base_url: body.base_url,
+        api_key: body.api_key,
+        provider: body.provider,
+        api_protocol: body.api_protocol,
+        service_type: body.service_type,
+        settings: body.settings,
+      });
+      response.success(res, data);
+    } catch (err) {
+      log.error('AI config fetch remote models failed', { error: err.message });
+      response.badRequest(res, err.message || '拉取在线模型列表失败');
+    }
+  };
+}
+
 module.exports = function aiConfigRoutes(db, log, cfg) {
   return {
     list: list(db),
@@ -191,6 +211,7 @@ module.exports = function aiConfigRoutes(db, log, cfg) {
     update: update(db, log, cfg),
     delete: remove(db, log, cfg),
     testConnection: testConnection(log),
+    fetchModels: fetchModels(log),
     listJimeng2MaterialAssets: listJimeng2MaterialAssets(log),
     modelArkAsset: modelArkAsset(log),
     bulkUpdateKey: bulkUpdateKey(db, log, cfg),

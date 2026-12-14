@@ -364,6 +364,7 @@
           <el-select v-model="form.api_protocol" style="width: 100%" placeholder="选择接口规范（自定义厂商必选）" clearable>
             <el-option label="OpenAI 兼容（大多数中转站默认）" value="openai" />
             <el-option label="OpenRouter（统一文本 / 图片 / 视频 / TTS）" value="openrouter" />
+            <el-option label="万有引力 API / lxmone.xyz（Seedance 2.5 / Wan 3.0 / MiniMax H3 / GPT-Image-2）" value="wanyou" />
             <el-option label="火山引擎（豆包 Seedream / Seedance）" value="volcengine" />
             <el-option label="火山即梦 Seedance 全能（方舟多图参考，Seedance 2.0 等）" value="volcengine_omni" />
             <el-option label="通义万象 DashScope" value="dashscope" />
@@ -812,17 +813,26 @@ input_reference = (图片文件，可选)</pre>
               </el-tooltip>
             </span>
           </template>
-          <div class="model-row">
+          <div class="model-row" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px">
             <el-select
               v-model="presetModelPick"
               placeholder="追加预设模型"
               clearable
               filterable
-              style="width: 220px; margin-bottom: 8px"
+              style="width: 220px"
               @change="onPresetModelSelect"
             >
               <el-option v-for="m in availableModels" :key="m" :label="m" :value="m" />
             </el-select>
+            <el-button
+              plain
+              size="default"
+              :loading="fetchingRemoteModels"
+              :disabled="!form.base_url?.trim()"
+              @click="fetchRemoteModels"
+            >
+              🔄 拉取在线模型
+            </el-button>
           </div>
           <el-input v-model="form.modelText" type="textarea" :rows="2" placeholder="选择预设厂商后自动填入，可编辑；多个用逗号或换行分隔" />
         </el-form-item>
@@ -1295,6 +1305,7 @@ const form = ref({
   group_id: '',
 })
 const presetModelPick = ref('')
+const fetchingRemoteModels = ref(false)
 
 const formModelList = computed(() => parseModelText(form.value.modelText))
 
@@ -1354,6 +1365,37 @@ function onPresetModelSelect(value) {
   form.value.modelText = (form.value.modelText || '').trim() + append
   presetModelPick.value = ''
 }
+
+async function fetchRemoteModels() {
+  if (!form.value.base_url?.trim()) {
+    ElMessage.warning('请先填写 Base URL')
+    return
+  }
+  fetchingRemoteModels.value = true
+  try {
+    const res = await aiAPI.fetchModels({
+      provider: form.value.provider,
+      api_protocol: form.value.api_protocol,
+      base_url: form.value.base_url.trim(),
+      api_key: form.value.api_key || '',
+      service_type: form.value.service_type,
+    })
+    const models = Array.isArray(res?.models) ? res.models : []
+    if (!models.length) {
+      ElMessage.warning('未拉取到可用模型，请检查 Base URL 或 API Key')
+      return
+    }
+    form.value.modelText = models.join('\n')
+    if (!form.value.default_model || !models.includes(form.value.default_model)) {
+      form.value.default_model = models[0]
+    }
+    ElMessage.success(`已同步 ${models.length} 个在线可用模型`)
+  } catch (_) {
+    /* request 拦截器已提示错误 */
+  } finally {
+    fetchingRemoteModels.value = false
+  }
+}
 const rules = computed(() => ({
   service_type: [{ required: true, message: '请选择服务类型', trigger: 'change' }],
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
@@ -1405,7 +1447,8 @@ const providerConfigs = {
     { id: 'deepseek', name: 'DeepSeek', models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
     { id: 'qwen', name: '通义千问', models: ['qwen-plus', 'qwen3.6-plus', 'qwen-flash'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-2.5-pro', 'agnes-2.0-flash'] },
-    { id: 'openrouter', name: 'OpenRouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'deepseek/deepseek-chat', 'google/gemini-2.5-flash'] }
+    { id: 'openrouter', name: 'OpenRouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'deepseek/deepseek-chat', 'google/gemini-2.5-flash'] },
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] }
   ],
   image: [
     { id: 'volcengine', name: '火山引擎', models: ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-4-5-251128'] },
@@ -1417,7 +1460,8 @@ const providerConfigs = {
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
     { id: 'qwen_image', name: '通义千问', models: ['qwen-image-3.0', 'qwen-image-3.0-pro'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
-    { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] }
+    { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
   ],
   storyboard_image: [
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
@@ -1428,7 +1472,8 @@ const providerConfigs = {
     { id: 'gemini', name: 'Google Gemini', models: ['gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-3.1-flash-image-preview', 'gemini-3-pro-image-preview'] },
     { id: 'openai', name: 'OpenAI', models: ['dall-e-3', 'dall-e-2'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
-    { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] }
+    { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
   ],
   video: [
     {
@@ -1462,6 +1507,7 @@ const providerConfigs = {
     { id: 'xai', name: 'xAI Grok Imagine', models: ['grok-imagine-video'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-video-2.5-flash', 'agnes-video-2.5', 'agnes-video-v2.0'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['x-ai/grok-imagine-video-1.5-lite', 'x-ai/grok-imagine-video-1.5', 'google/veo-3.1-lite'] },
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['seedance2.5-720s', 'seedance2.5-480s', 'seedance2.5-720c', 'seedance2.5h', 'wan3.0-video', 'minimax-h3-8s', 'minimax-h3-15s', 'minimax-h3-30s'] },
   ],
   tts: [
     { id: 'minimax', name: 'MiniMax T2A', models: ['speech-02-hd', 'speech-02-turbo'] },
@@ -1499,6 +1545,7 @@ const providerProtocolMap = {
   deepseek: 'openai',
   agnes: 'openai',
   openrouter: 'openrouter',
+  wanyou: 'wanyou',
   jimeng_ai_api: 'jimeng_ai_api',
   jimeng_material_api: '',
 }
@@ -1527,6 +1574,7 @@ function getBaseUrlForProvider(provider) {
   if (p === 'xai' || p === 'grok') return 'https://api.x.ai'
   if (p === 'agnes') return 'https://apihub.agnes-ai.com/v1'
   if (p === 'openrouter') return 'https://openrouter.ai/api/v1'
+  if (p === 'wanyou') return 'https://lxmone.xyz/v1'
   return 'https://api.chatfire.site/v1'
 }
 
@@ -1667,6 +1715,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = '/videos'
     } else if (proto === 'openrouter' || p === 'openrouter') {
       submitPath = '/videos'
+    } else if (proto === 'wanyou' || p === 'wanyou') {
+      submitPath = '/videos'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       submitPath = '/v2/video_generation'
     } else if (proto === 'xai') {
@@ -1710,6 +1760,8 @@ const endpointPreviewInfo = computed(() => {
         ? '/agnesapi?video_id={videoId}&model_name={model}'
         : '/videos/{taskId}'
     } else if (proto === 'openrouter' || p === 'openrouter') {
+      queryPath = '/videos/{taskId}'
+    } else if (proto === 'wanyou' || p === 'wanyou') {
       queryPath = '/videos/{taskId}'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       queryPath = '/v2/query/video_generation/{taskId}'
