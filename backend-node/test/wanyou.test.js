@@ -9,6 +9,7 @@ const {
   isWanyouConfig,
   filterWanyouCatalogModels,
   ensureSeedancePromptTags,
+  resolveWanyouVideoEndpoint,
   buildWanyouVideoBody,
 } = require('../src/services/wanyouConfig');
 const aiConfigService = require('../src/services/aiConfigService');
@@ -178,6 +179,29 @@ describe('WanYou API (lxmone.xyz) integration & live model sync', () => {
       resolution: '720p',
       reference_images: ['data:image/jpeg;base64,WANREF'],
     });
+
+    assert.equal(resolveWanyouVideoEndpoint('seedance-2.0', '/videos'), '/videos');
+    assert.equal(resolveWanyouVideoEndpoint('seedance-2-0-fast-hc', '/videos'), '/videos/generations');
+    assert.equal(resolveWanyouVideoEndpoint('minimax-h3-b', ''), '/videos/generations');
+
+    const sd20Body = buildWanyouVideoBody({
+      model: 'seedance-2.0-fast',
+      prompt: 'vertical short drama shot',
+      duration: 20,
+      aspect_ratio: '9:16',
+      resolution: '720p',
+      firstFrameUrl: 'data:image/png;base64,F1',
+      lastFrameUrl: 'data:image/png;base64,F2',
+    });
+    assert.deepEqual(sd20Body, {
+      model: 'seedance-2.0-fast',
+      prompt: 'vertical short drama shot',
+      duration: 15,
+      aspect_ratio: '9:16',
+      resolution: '720p',
+      first_frame: 'data:image/png;base64,F1',
+      last_frame: 'data:image/png;base64,F2',
+    });
   });
 
   it('routes wanyou video configs safely and flags /videos/{id}/content for authenticated download', () => {
@@ -247,6 +271,8 @@ describe('WanYou API (lxmone.xyz) integration & live model sync', () => {
     const presetPath = path.resolve(__dirname, '..', '..', '各大平台中转站配置', '万有引力-lxmone.json');
     const raw = fs.readFileSync(presetPath, 'utf-8');
     assert.equal(/kling/i.test(raw), false);
+    assert.equal(raw.includes('"seedance-2.0"'), true);
+    assert.equal(raw.includes('"seedance-2.0-fast"'), true);
     const items = JSON.parse(raw);
     assert.deepEqual(
       items.map((x) => x.service_type),

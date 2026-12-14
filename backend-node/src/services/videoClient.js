@@ -4,7 +4,7 @@ const path = require('path');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const aiConfigService = require('./aiConfigService');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
-const { isWanyouConfig, buildWanyouVideoBody, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
+const { isWanyouConfig, buildWanyouVideoBody, resolveWanyouVideoEndpoint, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
 const { flattenModelIds, pickModelId, ARK_RETIRED_VIDEO_MODELS } = require('./modelId');
 let sharp; try { sharp = require('sharp'); } catch (_) { sharp = null; }
 const { uploadLocalImageToProxy, uploadToImageProxy } = require('./uploadService');
@@ -3172,8 +3172,8 @@ async function callWanyouVideoApi(config, log, opts) {
   } = opts;
 
   const base = (config.base_url || DEFAULT_WANYOU_BASE_URL).replace(/\/$/, '');
-  let ep = config.endpoint || '/videos';
-  if (!ep.startsWith('/')) ep = '/' + ep;
+  const activeModel = model || getModelFromConfig(config) || 'seedance2.5-720s';
+  const ep = resolveWanyouVideoEndpoint(activeModel, config.endpoint);
   const url = base + ep;
 
   const rawFirst = (first_frame_url || first_frame_local_path || image_url || '').toString().trim();
@@ -3196,7 +3196,7 @@ async function callWanyouVideoApi(config, log, opts) {
   let body;
   try {
     body = buildWanyouVideoBody({
-      model: model || getModelFromConfig(config) || 'seedance2.5-720s',
+      model: activeModel,
       prompt,
       duration,
       aspect_ratio,

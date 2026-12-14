@@ -26,10 +26,35 @@ const SECONDS_VIDEO_MODELS = new Set([
   'omni-flash-720p',
 ]);
 
+const PROTOCOL_B_VIDEO_MODELS = new Set([
+  'seedance-2-0-fast-hc',
+  'seedance-2-0-hc',
+  'seedance-2-0-mini-hc',
+  'seedance-2-5-hc',
+  'minimax-h3-b',
+  'minimax-h3-c',
+  'grok-imagine-video-1.5-fast',
+  'grok-imagine-video-1.5-lite',
+  'grok-imagine-video-1.5（按次）',
+]);
+
+const SEEDANCE_20_STANDARD_MODELS = new Set([
+  'seedance-2.0',
+  'seedance-2.0-fast',
+  'seedance-2.0-mini',
+  'seedance-2.0-g',
+  'seedance-2.0-fast-g',
+  'seedance-2.0-mini-g',
+]);
+
 const PREFERRED_MODELS_BY_PURPOSE = {
   video: [
     'seedance2.5-720s',
     'seedance2.5-480s',
+    'seedance-2.0',
+    'seedance-2.0-fast',
+    'seedance-2.0-mini',
+    'sd2.0-720p',
     'seedance2.5-720c',
     'seedance2.5h',
     'wan3.0-video',
@@ -145,6 +170,19 @@ function stripDataUrlPrefix(ref) {
   return s;
 }
 
+function resolveWanyouVideoEndpoint(model, configuredEndpoint) {
+  const custom = String(configuredEndpoint || '').trim();
+  const normalizedCustom = custom ? (custom.startsWith('/') ? custom : '/' + custom) : '';
+  if (normalizedCustom && normalizedCustom !== '/videos') {
+    return normalizedCustom;
+  }
+  const lower = String(model || '').trim().toLowerCase();
+  if (PROTOCOL_B_VIDEO_MODELS.has(lower)) {
+    return '/videos/generations';
+  }
+  return '/videos';
+}
+
 function buildWanyouVideoBody({
   model,
   prompt,
@@ -209,8 +247,30 @@ function buildWanyouVideoBody({
     return body;
   }
 
-  // 3. Wan 3.0 & general /v1/videos async video models
-  const durationKey = SECONDS_VIDEO_MODELS.has(lower) ? 'seconds' : 'duration';
+  // 3. Seedance 2.0 standard A-series (4-15s, optional first_frame + last_frame except mini)
+  if (SEEDANCE_20_STANDARD_MODELS.has(lower)) {
+    const clampedDur = Math.max(4, Math.min(15, durNum));
+    const body = {
+      model: name,
+      prompt: String(prompt || '').trim(),
+      duration: clampedDur,
+      aspect_ratio: ratio,
+      ...(resolution ? { resolution: String(resolution) } : {}),
+    };
+    const supportsFirstLast = !lower.includes('mini');
+    if (supportsFirstLast && firstFrameUrl && lastFrameUrl && lastFrameUrl !== firstFrameUrl) {
+      body.first_frame = firstFrameUrl;
+      body.last_frame = lastFrameUrl;
+    } else if (refs.length > 0) {
+      body.reference_images = refs;
+    }
+    return body;
+  }
+
+  // 4. Wan 3.0 & general /v1/videos (and Protocol B /videos/generations) async video models
+  const durationKey = PROTOCOL_B_VIDEO_MODELS.has(lower)
+    ? 'duration_seconds'
+    : (SECONDS_VIDEO_MODELS.has(lower) ? 'seconds' : 'duration');
   const body = {
     model: name,
     prompt: String(prompt || '').trim(),
@@ -229,11 +289,13 @@ module.exports = {
   DEFAULT_WANYOU_CATALOG_URL,
   NATIVE_ASSETS_MODELS,
   H3_TIER_MODELS,
+  PROTOCOL_B_VIDEO_MODELS,
   isWanyouUrl,
   isWanyouConfig,
   catalogUrlFromBase,
   serviceTypeToCatalogPurpose,
   filterWanyouCatalogModels,
   ensureSeedancePromptTags,
+  resolveWanyouVideoEndpoint,
   buildWanyouVideoBody,
 };
