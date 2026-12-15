@@ -1,0 +1,28 @@
+[
+  {
+    "service_type": "text",
+    "provider": "bf16",
+    "api_protocol": "openai",
+    "name": "BF16 LLM 剧本对话 (DeepSeek / Qwen / GLM / Kimi / Auto)",
+    "base_url": "https://api.bf16.ai/v1",
+    "api_key": "your_bf16_api_key",
+    "model": [
+      "deepseek/deepseek-v4.1-flash-uncensored",
+      "deepseek/deepseek-v4.1-flash-uncensored-fast",
+      "qwen/qwen4-35b-a3b-uncensored",
+      "zai-org/glm-5.3-uncensored",
+      "zai-org/glm-5.3-flash-uncensored",
+      "moonshotai/kimi-k3.1-pro-uncensored",
+      "bf16/auto",
+      "bf16/auto:fast",
+      "bf16/auto:reasoning"
+    ],
+    "default_model": "deepseek/deepseek-v4.1-flash-uncensored",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
