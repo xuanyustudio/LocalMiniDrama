@@ -1887,29 +1887,45 @@ async function callGeminiVideoApi(config, log, opts) {
     if (imgUrl.startsWith('data:')) {
       const m = imgUrl.match(/^data:([\w/]+);base64,(.+)$/);
       if (m) { imageB64 = m[2]; mimeType = m[1]; }
-    } else if ((files_base_url || '').match(/localhost|127\.0\.0\.1/i) && storage_local_path) {
-      const baseUrl = (files_base_url || '').replace(/\/$/, '');
-      const afterStatic = imgUrl.split('/static/')[1] || imgUrl.replace(baseUrl + '/', '').replace(baseUrl, '');
-      const relPath = afterStatic ? afterStatic.replace(/^\//, '') : null;
-      if (relPath) {
-        const filePath = path.join(storage_local_path, relPath);
-        try {
-          const buf = await fs.promises.readFile(filePath);
-          const ext = path.extname(filePath).toLowerCase();
-          mimeType = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[ext] || 'image/jpeg';
-          imageB64 = buf.toString('base64');
-        } catch (_) {}
-      }
     } else {
-      try {
-        const imgRes = await fetch(imgUrl, { method: 'GET' });
-        if (imgRes.ok) {
-          const buf = Buffer.from(await imgRes.arrayBuffer());
-          const ct = imgRes.headers.get('content-type') || 'image/jpeg';
-          mimeType = ct.split(';')[0].trim();
-          imageB64 = buf.toString('base64');
+      if ((/localhost|127\.0\.0\.1/i.test(imgUrl) || imgUrl.startsWith('/static/')) && storage_local_path) {
+        const baseUrl = (files_base_url || '').replace(/\/$/, '');
+        const afterStatic = imgUrl.split('/static/')[1]
+          || (baseUrl && imgUrl.startsWith(baseUrl) ? imgUrl.slice(baseUrl.length) : null);
+        const relPath = afterStatic ? afterStatic.replace(/^\//, '') : null;
+        if (relPath) {
+          const filePath = path.join(storage_local_path, relPath);
+          try {
+            const buf = await fs.promises.readFile(filePath);
+            const ext = path.extname(filePath).toLowerCase();
+            mimeType = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[ext] || 'image/jpeg';
+            imageB64 = buf.toString('base64');
+          } catch (_) {}
         }
-      } catch (_) {}
+      }
+      if (!imageB64) {
+        try {
+          const imgRes = await fetch(imgUrl, { method: 'GET' });
+          if (imgRes.ok) {
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            const ct = imgRes.headers.get('content-type') || 'image/jpeg';
+            mimeType = ct.split(';')[0].trim();
+            imageB64 = buf.toString('base64');
+          } else {
+            log.warn('[Gemini] Failed to fetch reference image', {
+              status: imgRes.status,
+              url: imgUrl.slice(0, 200),
+              video_gen_id,
+            });
+          }
+        } catch (err) {
+          log.warn('[Gemini] Failed to load reference image', {
+            error: err && err.message ? err.message : String(err),
+            url: imgUrl.slice(0, 200),
+            video_gen_id,
+          });
+        }
+      }
     }
     if (imageB64) {
       instance.image = { bytesBase64Encoded: imageB64, mimeType };
