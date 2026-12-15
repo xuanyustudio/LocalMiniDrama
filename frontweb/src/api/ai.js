@@ -19,6 +19,10 @@ export const aiAPI = {
   testConnection(body) {
     return request.post('/ai-configs/test', body)
   },
+  /** 拉取远程在线模型列表（万有引力实时目录 / OpenAI 兼容 /v1/models） */
+  fetchModels(body) {
+    return request.post('/ai-configs/fetch-models', body)
+  },
   /** 即梦2角色认证：GET /api/business/v1/assets（body: base_url, api_key, limit?, cursor?） */
   listJimeng2MaterialAssets(body) {
     return request.post('/ai-configs/jimeng2-list-assets', body)

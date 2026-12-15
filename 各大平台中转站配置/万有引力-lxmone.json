@@ -1,0 +1,95 @@
+[
+  {
+    "service_type": "text",
+    "provider": "wanyou",
+    "api_protocol": "openai",
+    "name": "万有引力 API 文本/剧本 (DeepSeek / Qwen / GLM / Claude)",
+    "base_url": "https://lxmone.xyz/v1",
+    "api_key": "",
+    "model": [
+      "deepseek-v4.1-flash",
+      "qwen3.8-max",
+      "glm-5.3",
+      "kimi-k3.1-pro",
+      "claude-sonnet-5-5"
+    ],
+    "default_model": "deepseek-v4.1-flash",
+    "endpoint": "/chat/completions",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "image",
+    "provider": "wanyou",
+    "api_protocol": "wanyou",
+    "name": "万有引力 API 文生图 (GPT Image 2 / Seedream 5.0 Pro / Nano Banana)",
+    "base_url": "https://lxmone.xyz/v1",
+    "api_key": "",
+    "model": [
+      "gpt-image-2",
+      "gpt-image-2.6",
+      "seedream-5.0-pro",
+      "nano-banana-3",
+      "nana-banana-2.1"
+    ],
+    "default_model": "gpt-image-2",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "wanyou",
+    "api_protocol": "wanyou",
+    "name": "万有引力 API 分镜图生图 (multipart /images/edits 多图一致性)",
+    "base_url": "https://lxmone.xyz/v1",
+    "api_key": "",
+    "model": [
+      "gpt-image-2",
+      "gpt-image-2.6",
+      "seedream-5.0-pro",
+      "nano-banana-3",
+      "nana-banana-2.1"
+    ],
+    "default_model": "gpt-image-2",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "video",
+    "provider": "wanyou",
+    "api_protocol": "wanyou",
+    "name": "万有引力 API 视频生成 (Seedance 2.5 / 2.0 / Wan 3.0 / MiniMax H3)",
+    "base_url": "https://lxmone.xyz/v1",
+    "api_key": "",
+    "model": [
+      "seedance2.5-720s",
+      "seedance2.5-480s",
+      "seedance-2.0",
+      "seedance-2.0-fast",
+      "seedance-2.0-mini",
+      "sd2.0-720p",
+      "wan3.0-video",
+      "minimax-h3-8s",
+      "minimax-h3-15s",
+      "minimax-h3-30s"
+    ],
+    "default_model": "seedance2.5-720s",
+    "endpoint": "/videos",
+    "query_endpoint": "/videos/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

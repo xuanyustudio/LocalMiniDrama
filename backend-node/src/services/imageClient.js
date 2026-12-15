@@ -9,6 +9,7 @@ const taskService = require('./taskService');
 const { loadConfig } = require('../config');
 const { postJSONWithTimeout } = require('./aiClient');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
+const { isWanyouConfig, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
 const { flattenModelIds, pickModelId } = require('./modelId');
 const seedance2AssetGuards = require('../utils/seedance2AssetGuards');
 
@@ -93,6 +94,7 @@ function getProxyExpireHours() {
 function inferProtocol(provider, model) {
   const p = String(provider || '').toLowerCase();
   if (p === 'openrouter') return 'openrouter';
+  if (p === 'wanyou') return 'wanyou';
   if (p === 'dashscope' || p === 'qwen_image') return 'dashscope';
   if (p === 'nano_banana') return 'nano_banana';
   if (p === 'gemini' || p === 'google') return 'gemini';
@@ -223,6 +225,171 @@ async function callOpenRouterImageApi(config, log, opts) {
   if (!imageUrl && item?.b64_json) {
     const mime = item.media_type || 'image/png';
     imageUrl = `data:${mime};base64,${String(item.b64_json).replace(/\s/g, '')}`;
+  }
+  if (!imageUrl) {
+    return { error: '未返回图片地址' };
+  }
+  return { image_url: imageUrl };
+}
+
+/**
+ * 将参考图（data URL / 本地文件路径 / HTTP URL）解析为 { buffer, mime, filename }，
+ * 供万有引力 API (lxmone.xyz) multipart /v1/images/edits 分镜多图参考使用。
+ */
+async function resolveWanyouEditImagePart(ref, index, storageLocalPath) {
+  const raw = String(ref || '').trim();
+  if (!raw) return null;
+  if (raw.startsWith('data:')) {
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(raw);
+    if (!m) return null;
+    const mime = (m[1] || 'image/png').trim();
+    const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : (mime.includes('webp') ? 'webp' : 'png');
+    return {
+      buffer: Buffer.from(m[2].replace(/\s/g, ''), 'base64'),
+      mime,
+      filename: `source_${index + 1}.${ext}`,
+    };
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    const res = await fetch(raw);
+    if (!res.ok) return null;
+    const mime = (res.headers.get('content-type') || 'image/png').split(';')[0].trim();
+    const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : (mime.includes('webp') ? 'webp' : 'png');
+    return {
+      buffer: Buffer.from(await res.arrayBuffer()),
+      mime,
+      filename: `source_${index + 1}.${ext}`,
+    };
+  }
+  const candidates = [];
+  if (path.isAbsolute(raw)) candidates.push(raw);
+  if (storageLocalPath) {
+    candidates.push(path.join(storageLocalPath, raw.replace(/^\/+/, '')));
+    candidates.push(path.join(storageLocalPath, raw.replace(/^\/?static\//, '')));
+  }
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) {
+        const ext = (path.extname(p).slice(1) || 'png').toLowerCase();
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : (ext === 'webp' ? 'image/webp' : 'image/png');
+        return {
+          buffer: fs.readFileSync(p),
+          mime,
+          filename: `source_${index + 1}.${ext}`,
+        };
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function callWanyouImageApi(config, log, opts) {
+  const { prompt, model, size, image_gen_id, reference_image_urls, files_base_url, storage_local_path } = opts;
+  const base = (config.base_url || DEFAULT_WANYOU_BASE_URL).replace(/\/$/, '').replace(/\/images\/(generations|edits)$/, '');
+  const activeModel = String(model || 'gpt-image-2').trim();
+  const activeSize = String(size || '1024x1024').trim();
+  const rawRefs = Array.isArray(reference_image_urls) ? reference_image_urls.filter(Boolean).slice(0, 3) : [];
+
+  const resolvedParts = [];
+  for (let i = 0; i < rawRefs.length; i += 1) {
+    const r = String(rawRefs[i]).trim();
+    let part = null;
+    try {
+      part = await resolveWanyouEditImagePart(r, i, storage_local_path);
+      if (!part && files_base_url) {
+        const fullRef = resolveImageRef(r, files_base_url, storage_local_path);
+        if (fullRef && fullRef !== r) {
+          part = await resolveWanyouEditImagePart(fullRef, i, storage_local_path);
+        }
+      }
+    } catch (e) {
+      log?.warn?.('[WanYou] 参考图读取跳过', { image_gen_id, index: i, error: e.message });
+    }
+    if (part) resolvedParts.push(part);
+  }
+
+  let resStatus = 0;
+  let raw = '';
+  try {
+    if (resolvedParts.length > 0) {
+      const editUrl = `${base}/images/edits`;
+      const fieldName = activeModel.toLowerCase() === 'gpt-image-2a' && resolvedParts.length === 1 ? 'image' : 'image[]';
+      const form = new FormData();
+      form.append('model', activeModel);
+      form.append('prompt', prompt || '');
+      form.append('size', activeSize);
+      form.append('n', '1');
+      for (const part of resolvedParts) {
+        form.append(fieldName, new Blob([part.buffer], { type: part.mime }), part.filename);
+      }
+      log?.info?.('[WanYou] Multipart Image Edit POST', {
+        url: editUrl,
+        model: activeModel,
+        size: activeSize,
+        image_gen_id,
+        ref_count: resolvedParts.length,
+      });
+      const res = await fetch(editUrl, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + (config.api_key || '') },
+        body: form,
+      });
+      resStatus = res.status;
+      raw = await res.text();
+    } else {
+      const genUrl = `${base}/images/generations`;
+      const body = {
+        model: activeModel,
+        prompt: prompt || '',
+        size: activeSize,
+        n: 1,
+        response_format: 'url',
+      };
+      log?.info?.('[WanYou] Image Generation POST', {
+        url: genUrl,
+        model: activeModel,
+        size: activeSize,
+        image_gen_id,
+      });
+      const out = await postJSONWithTimeout(
+        genUrl,
+        {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + (config.api_key || ''),
+        },
+        body,
+        IMAGE_HTTP_TIMEOUT_MS
+      );
+      resStatus = out.statusCode;
+      raw = out.raw;
+    }
+  } catch (e) {
+    log?.error?.('[WanYou] Image API network error', { image_gen_id, error: e.message });
+    return { error: '图片生成网络请求失败: ' + e.message };
+  }
+
+  if (resStatus < 200 || resStatus >= 300) {
+    let errMsg = '图片生成请求失败: ' + resStatus;
+    try {
+      const errJson = JSON.parse(raw);
+      const msg = errJson.error?.message || errJson.message || errJson.error;
+      if (msg) errMsg += ' - ' + (typeof msg === 'string' ? msg : JSON.stringify(msg).slice(0, 200));
+    } catch (_) {
+      if (raw) errMsg += ' - ' + raw.slice(0, 200);
+    }
+    return { error: errMsg };
+  }
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (_) {
+    return { error: '图片生成返回格式异常' };
+  }
+  const item = data.data && data.data[0];
+  let imageUrl = item && (item.url || item.image_url);
+  if (!imageUrl && item?.b64_json) {
+    imageUrl = `data:image/png;base64,${String(item.b64_json).replace(/\s/g, '')}`;
   }
   if (!imageUrl) {
     return { error: '未返回图片地址' };
@@ -1608,7 +1775,9 @@ async function callImageApi(db, log, opts) {
   const provider = (config.provider || '').toLowerCase();
   // api_protocol 显式指定接口规范，优先级高于 provider 推断；未设置时按 provider 自动判断
   const protocol = (config.api_protocol || '').toLowerCase()
-    || (isOpenRouterConfig(config) && !config.api_protocol ? 'openrouter' : inferProtocol(provider, model));
+    || (isOpenRouterConfig(config) && !config.api_protocol
+      ? 'openrouter'
+      : (isWanyouConfig(config) && !config.api_protocol ? 'wanyou' : inferProtocol(provider, model)));
 
   // ── 参考图标签注入：为所有非 Gemini 模型将标签注入 prompt 文本 ─────────────────────────────
   // Gemini 通过 parts 结构处理（interleaved text+image），不需要文字注入。
@@ -1652,6 +1821,18 @@ async function callImageApi(db, log, opts) {
 
   if (protocol === 'openrouter') {
     return callOpenRouterImageApi(config, log, {
+      prompt: effectivePrompt,
+      model,
+      size,
+      image_gen_id,
+      reference_image_urls: opts.reference_image_urls,
+      files_base_url: opts.files_base_url,
+      storage_local_path: opts.storage_local_path,
+    });
+  }
+
+  if (protocol === 'wanyou') {
+    return callWanyouImageApi(config, log, {
       prompt: effectivePrompt,
       model,
       size,
@@ -2143,4 +2324,5 @@ module.exports = {
   mapOpenRouterImageAspectRatio,
   buildOpenRouterImageBody,
   callOpenRouterImageApi,
+  callWanyouImageApi,
 };

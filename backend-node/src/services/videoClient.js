@@ -4,6 +4,7 @@ const path = require('path');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const aiConfigService = require('./aiConfigService');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
+const { isWanyouConfig, buildWanyouVideoBody, resolveWanyouVideoEndpoint, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
 const { flattenModelIds, pickModelId, ARK_RETIRED_VIDEO_MODELS } = require('./modelId');
 let sharp; try { sharp = require('sharp'); } catch (_) { sharp = null; }
 const { uploadLocalImageToProxy, uploadToImageProxy } = require('./uploadService');
@@ -38,6 +39,7 @@ function inferVideoProtocol(provider) {
   if (p === 'agnes') return 'agnes';
   if (p === 'minimax_h3') return 'minimax_h3';
   if (p === 'openrouter') return 'openrouter';
+  if (p === 'wanyou') return 'wanyou';
   return 'openai';
 }
 
@@ -57,6 +59,9 @@ function needsAuthenticatedVideoDownload(config, provider, videoUrl) {
   if (/workbench\.ohmybb\.xyz/i.test(url)) return true;
   if (/\/v1\/videos\/[^/]+\/content(?:\?|$)/i.test(url)) return true;
   if ((isOpenRouterConfig(config) || isOpenRouterConfig(url)) && /\/videos\/[^/]+\/content(?:\?|$)/i.test(url)) {
+    return true;
+  }
+  if ((isWanyouConfig(config) || isWanyouConfig(url)) && /\/videos\/[^/]+\/content(?:\?|$)/i.test(url)) {
     return true;
   }
   return false;
@@ -193,9 +198,15 @@ function resolveVideoProtocol(config, modelHint) {
   const modelLower = String(modelCand || '').toLowerCase();
   if (!explicit && protocol === 'openai') {
     if (isOpenRouterConfig(config)) protocol = 'openrouter';
+    else if (isWanyouConfig(config)) protocol = 'wanyou';
     else if (/api\.x\.ai(\/|$)/.test(baseLower)) protocol = 'xai';
     else if (/grok-imagine|grok.*video/.test(modelLower)) protocol = 'xai';
     else if (provider === 'agnes' || /agnes-video|apihub\.agnes-ai\.com/i.test(baseLower)) protocol = 'agnes';
+  }
+  if (isWanyouConfig(config)) {
+    const ex = explicit.toLowerCase();
+    if (!ex || ex === 'openai' || ex === 'minimax_h3' || protocol === 'minimax_h3') return 'wanyou';
+    return protocol;
   }
   // 低价 Seedance2 / ohmybb：始终走 Sora 兼容。模型名里的 minimax 不是官方 MiniMax-H3，
   // 误选 minimax_h3 会把工作台密钥打到官方接口，返回 401（错误码 1004）。
@@ -1222,7 +1233,7 @@ function buildQueryUrl(config, taskId, extras = {}) {
   const base = (config.base_url || '').replace(/\/$/, '');
   let defaultEp;
   if (isSora) defaultEp = '/v1/videos/{taskId}';
-  else if (proto === 'openrouter') defaultEp = '/videos/{taskId}';
+  else if (proto === 'openrouter' || proto === 'wanyou') defaultEp = '/videos/{taskId}';
   else if (proto === 'xai') defaultEp = '/v1/videos/{taskId}';
   else if (proto === 'veo3') defaultEp = '/v1/video/query?id={taskId}';
   else if (isDashScope) defaultEp = '/api/v1/tasks/{taskId}';
@@ -3159,6 +3170,112 @@ async function callOpenRouterVideoApi(config, log, opts) {
   return { error: 'OpenRouter 未返回 task_id 或 video_url: ' + JSON.stringify(data).slice(0, 300) };
 }
 
+async function callWanyouVideoApi(config, log, opts) {
+  const {
+    prompt,
+    model,
+    duration,
+    aspect_ratio,
+    resolution,
+    image_url,
+    first_frame_url,
+    last_frame_url,
+    first_frame_local_path,
+    last_frame_local_path,
+    reference_urls,
+    storage_local_path,
+    video_gen_id,
+  } = opts;
+
+  const base = (config.base_url || DEFAULT_WANYOU_BASE_URL).replace(/\/$/, '');
+  const activeModel = model || getModelFromConfig(config) || 'seedance2.5-720s';
+  const ep = resolveWanyouVideoEndpoint(activeModel, config.endpoint);
+  const url = base + ep;
+
+  const rawFirst = (first_frame_url || first_frame_local_path || image_url || '').toString().trim();
+  const rawLast = (last_frame_url || last_frame_local_path || '').toString().trim();
+  const rawRefs = Array.isArray(reference_urls) ? reference_urls.filter(Boolean).map((x) => String(x).trim()) : [];
+
+  const firstFrameUrl = rawFirst
+    ? await resolveSoraImageToDataUrl(rawFirst, storage_local_path, log, video_gen_id, 0)
+    : null;
+  const lastFrameUrl = rawLast
+    ? await resolveSoraImageToDataUrl(rawLast, storage_local_path, log, video_gen_id, 1)
+    : null;
+
+  const resolvedRefs = [];
+  for (let i = 0; i < rawRefs.length; i += 1) {
+    const resolved = await resolveSoraImageToDataUrl(rawRefs[i], storage_local_path, log, video_gen_id, i + 2);
+    if (resolved) resolvedRefs.push(resolved);
+  }
+
+  let body;
+  try {
+    body = buildWanyouVideoBody({
+      model: activeModel,
+      prompt,
+      duration,
+      aspect_ratio,
+      resolution,
+      imageRefs: resolvedRefs,
+      firstFrameUrl,
+      lastFrameUrl,
+    });
+  } catch (err) {
+    return { error: err.message };
+  }
+
+  log?.info?.('[WanYou] Video POST', {
+    video_gen_id,
+    url,
+    model: body.model,
+    aspect_ratio: body.aspect_ratio || body.size,
+    assets_count: Array.isArray(body.assets) ? body.assets.length : (Array.isArray(body.reference_images) ? body.reference_images.length : 0),
+  });
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + (config.api_key || ''),
+    },
+    body: JSON.stringify(body),
+  });
+  const raw = await res.text();
+  if (!res.ok) {
+    let errMsg = '万有引力视频生成请求失败: ' + res.status;
+    try {
+      const errJson = JSON.parse(raw);
+      const msg = errJson.error?.message || errJson.message || errJson.error;
+      if (msg) errMsg += ' - ' + (typeof msg === 'string' ? msg : JSON.stringify(msg).slice(0, 200));
+    } catch (_) {
+      if (raw) errMsg += ' - ' + raw.slice(0, 200);
+    }
+    return { error: errMsg };
+  }
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return { error: '万有引力响应解析失败: ' + e.message + ' | raw: ' + raw.slice(0, 200) };
+  }
+
+  const directUrl =
+    coerceHttpVideoUrl(data.metadata?.direct_url) ||
+    coerceHttpVideoUrl(data.video_url) ||
+    pickProxyVideoUrl(data);
+  if (directUrl) {
+    return { video_url: directUrl };
+  }
+
+  const taskId = data.id || data.task_id || data.data?.id || data.data?.task_id;
+  if (taskId) {
+    return { task_id: String(taskId), status: data.status || 'pending' };
+  }
+  return { error: '万有引力未返回 task_id 或 video_url: ' + JSON.stringify(data).slice(0, 300) };
+}
+
 async function callSoraVideoApi(config, log, opts) {
   const {
     prompt,
@@ -4581,6 +4698,25 @@ async function callVideoApi(db, log, opts) {
     });
   }
 
+  // WanYou API protocol (api_protocol = 'wanyou', lxmone.xyz)
+  if (protocol === 'wanyou') {
+    return callWanyouVideoApi(config, log, {
+      prompt,
+      model,
+      duration: opts.duration,
+      aspect_ratio,
+      resolution: opts.resolution,
+      image_url: opts.image_url,
+      first_frame_url: opts.first_frame_url,
+      last_frame_url: opts.last_frame_url,
+      first_frame_local_path: opts.first_frame_local_path,
+      last_frame_local_path: opts.last_frame_local_path,
+      reference_urls: opts.reference_urls,
+      storage_local_path: opts.storage_local_path,
+      video_gen_id: opts.video_gen_id,
+    });
+  }
+
   // Sora protocol (api_protocol = 'sora')
   if (protocol === 'sora') {
     return callSoraVideoApi(config, log, {
@@ -4788,6 +4924,7 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
   const isVidu = protocol === 'vidu';
   const isSora = protocol === 'sora';
   const isOpenRouter = protocol === 'openrouter';
+  const isWanyou = protocol === 'wanyou';
   const isAgnes = protocol === 'agnes';
   const isMinimaxH3 = protocol === 'minimax_h3';
   const isKling = protocol === 'kling';
@@ -5025,6 +5162,34 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
           const base = (config.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
           const contentUrl = `${base}/videos/${encodeURIComponent(data.id || pollTaskId)}/content`;
           log.info('[OpenRouter poll] 完成 (content fallback)', { video_gen_id: videoGenId, video_url: contentUrl });
+          return { video_url: contentUrl };
+        }
+        continue;
+      }
+
+      if (isWanyou) {
+        const status = extractPollTaskStatus(data);
+        log.info('[WanYou poll] 状态', { video_gen_id: videoGenId, attempt, status, id: data.id || pollTaskId });
+        if (isPollTaskFailed(status)) {
+          const msg = extractPollFailureMessage(data) || '万有引力视频任务失败';
+          log.warn('[WanYou poll] 任务失败', { video_gen_id: videoGenId, msg });
+          return { error: String(msg).slice(0, 500) };
+        }
+        if (status === 'unverified') {
+          return { error: `视频任务 ${data.id || pollTaskId} 返回 unverified，请保存 task_id 并在 lxmone.xyz 控制台确认后再决定是否重试` };
+        }
+        const directUrl =
+          coerceHttpVideoUrl(data.metadata?.direct_url) ||
+          coerceHttpVideoUrl(data.video_url) ||
+          pickProxyVideoUrl(data);
+        if (directUrl) {
+          log.info('[WanYou poll] 完成 (direct url)', { video_gen_id: videoGenId, video_url: directUrl });
+          return { video_url: directUrl };
+        }
+        if (status === 'succeeded' || status === 'completed' || status === 'done') {
+          const base = (config.base_url || DEFAULT_WANYOU_BASE_URL).replace(/\/$/, '');
+          const contentUrl = `${base}/videos/${encodeURIComponent(data.id || pollTaskId)}/content`;
+          log.info('[WanYou poll] 完成 (content fallback)', { video_gen_id: videoGenId, video_url: contentUrl });
           return { video_url: contentUrl };
         }
         continue;
@@ -5291,4 +5456,5 @@ module.exports = {
   loadViduReferenceImageBuffer,
   buildOpenRouterVideoBody,
   callOpenRouterVideoApi,
+  callWanyouVideoApi,
 };
