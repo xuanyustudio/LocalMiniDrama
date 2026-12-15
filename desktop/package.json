@@ -40,6 +40,7 @@
     "electron-builder": "^26.15.3"
   },
   "build": {
+    "publish": null,
     "appId": "com.localminidrama.desktop",
     "productName": "本地短剧助手",
     "npmRebuild": false,
