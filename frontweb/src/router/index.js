@@ -46,12 +46,6 @@ const router = createRouter({
       meta: { title: 'AI 配置' }
     },
     {
-      path: '/admin-users',
-      name: 'admin-users',
-      component: () => import('@/views/AdminUsers.vue'),
-      meta: { title: '用户管理', adminOnly: true }
-    },
-    {
       path: '/admin-templates',
       name: 'admin-templates',
       component: () => import('@/views/AdminTemplates.vue'),

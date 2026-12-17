@@ -1,50 +1,34 @@
 /**
- * 用户认证服务：平台登录（账号+密码）/ 企业登录（企业编码+账号+密码）。
- * - 密码：crypto.scrypt + 随机盐，存 `salt:hash`
- * - 会话：JWT（HS256，30 天），密钥持久化在 data/auth_secret.key（重启不失效）
- * - 内置管理员：admin / admin123（平台登录，role=admin），首次启动自动播种
- * - 历史数据回填：播种时把无主资源划归管理员
+ * 用户认证服务：登录委托给 hai-v2b 认证中心（多租户：平台登录 / 企业登录）。
+ *
+ * - 本系统不管理用户与密码：账号、企业、角色全部在认证中心维护（系统间数据隔离）
+ * - 首次登录自动落地「影子账号」（users 表仅存 映射+显示信息，用于本系统数据隔离的 user_id 归属）
+ * - 会话：本系统自签 JWT（12 小时，与认证中心会话时长一致）；角色映射 platform/admin→admin，maker/viewer→user
+ * - 平台管理员登录时，历史无主数据自动划归该账号（幂等）
+ * - 认证中心地址：config.yaml auth.base_url，可用环境变量 AUTH_CENTER_URL 覆盖
  */
-const crypto = require('crypto');
-const path = require('path');
-const fs = require('fs');
 const jwt = require('jsonwebtoken');
 
 let cachedSecret = null;
 
-function resolveDataDir(cfg) {
-  const dbPath = cfg?.database?.path || './data/drama_generator.db';
-  return path.isAbsolute(dbPath) ? path.dirname(dbPath) : path.join(process.cwd(), path.dirname(dbPath));
-}
+const ROLE_MAP = { platform: 'admin', admin: 'admin', maker: 'user', viewer: 'user' };
 
-function initSecret(cfg) {
-  if (cachedSecret) return cachedSecret;
-  const dir = resolveDataDir(cfg);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'auth_secret.key');
-  if (fs.existsSync(file)) {
-    cachedSecret = fs.readFileSync(file, 'utf8').trim();
-  } else {
-    cachedSecret = crypto.randomBytes(48).toString('hex');
-    fs.writeFileSync(file, cachedSecret, { mode: 0o600 });
-  }
-  return cachedSecret;
-}
+// 认证中心会话缓存（uid → { value, expires }）：白模工作台同源代理注入用，仅内存
+const v2bSessionStore = new Map();
 
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
-  return `${salt}:${hash}`;
+function getStoredV2bSession(db, uid) {
+  // 内存优先，未命中查数据库（后端重启不丢）
+  const s = v2bSessionStore.get(Number(uid));
+  if (s && s.expires > Date.now()) return s.value;
+  try {
+    const row = db.prepare('SELECT v2b_session, v2b_session_expires FROM users WHERE id = ?').get(Number(uid));
+    if (row && row.v2b_session && row.v2b_session_expires > Date.now()) {
+      v2bSessionStore.set(Number(uid), { value: row.v2b_session, expires: row.v2b_session_expires });
+      return row.v2b_session;
+    }
+  } catch (_) {}
+  return null;
 }
-
-function verifyPassword(password, stored) {
-  const [salt, hash] = String(stored || '').split(':');
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(String(password), salt, 64);
-  const expected = Buffer.from(hash, 'hex');
-  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
-}
-
 const BACKFILL_TABLES = [
   'dramas',
   'short_films',
@@ -56,30 +40,31 @@ const BACKFILL_TABLES = [
   'assets',
 ];
 
-/** 首次启动播种内置管理员，并把历史无主数据划归管理员（幂等） */
-function ensureSeedAdmin(db) {
-  const row = db
-    .prepare(`SELECT id FROM users WHERE username = 'admin' AND org_code = '' AND deleted_at IS NULL LIMIT 1`)
-    .get();
-  let adminId = row ? row.id : null;
-  if (!adminId) {
-    const now = new Date().toISOString();
-    const info = db
-      .prepare(
-        `INSERT INTO users (username, password_hash, display_name, role, org_code, created_at, updated_at)
-         VALUES ('admin', ?, '管理员', 'admin', '', ?, ?)`
-      )
-      .run(hashPassword('admin123'), now, now);
-    adminId = info.lastInsertRowid;
+function resolveDataDir(cfg) {
+  const dbPath = cfg?.database?.path || './data/drama_generator.db';
+  const dir = require('path').isAbsolute(dbPath)
+    ? require('path').dirname(dbPath)
+    : require('path').join(process.cwd(), require('path').dirname(dbPath));
+  return dir;
+}
+
+function initSecret(cfg) {
+  if (cachedSecret) return cachedSecret;
+  const fs = require('fs');
+  const dir = resolveDataDir(cfg);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = require('path').join(dir, 'auth_secret.key');
+  if (fs.existsSync(file)) {
+    cachedSecret = fs.readFileSync(file, 'utf8').trim();
+  } else {
+    cachedSecret = require('crypto').randomBytes(48).toString('hex');
+    fs.writeFileSync(file, cachedSecret, { mode: 0o600 });
   }
-  for (const t of BACKFILL_TABLES) {
-    try {
-      db.prepare(`UPDATE ${t} SET user_id = ? WHERE user_id IS NULL`).run(adminId);
-    } catch (_) {
-      /* 表可能不存在（按迁移顺序兜底），忽略 */
-    }
-  }
-  return adminId;
+  return cachedSecret;
+}
+
+function authBaseUrl(cfg) {
+  return String(process.env.AUTH_CENTER_URL || cfg?.auth?.base_url || 'https://v2b-dev.imar.xin').replace(/\/+$/, '');
 }
 
 function publicUser(row) {
@@ -92,24 +77,139 @@ function publicUser(row) {
   };
 }
 
-function login(db, log, { mode, org_code, username, password }) {
+/** 影子账号：存在则同步显示信息与角色，不存在则创建（无本地密码） */
+function upsertShadowUser(db, { username, org_code, display_name, role }, log) {
+  const now = new Date().toISOString();
+  // 查询不排除软删记录：users 上有 (username, org_code) 唯一索引，先查软删行并恢复，避免 INSERT 撞索引导致登录失败
+  let row = db
+    .prepare("SELECT * FROM users WHERE username = ? AND org_code IS ? ORDER BY deleted_at IS NOT NULL ASC, id ASC LIMIT 1")
+    .get(username, org_code);
+  if (!row) {
+    try {
+      const info = db
+        .prepare(
+          `INSERT INTO users (username, password_hash, display_name, role, org_code, created_at, updated_at)
+           VALUES (?, '', ?, ?, ?, ?, ?)`
+        )
+        .run(username, display_name, role, org_code, now, now);
+      row = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+    } catch (e) {
+      // 并发或历史数据导致唯一约束冲突：回查一次并复用该账号
+      row = db
+        .prepare('SELECT * FROM users WHERE username = ? AND org_code IS ? ORDER BY id ASC LIMIT 1')
+        .get(username, org_code);
+      if (!row) throw e;
+      log && log.warn && log.warn('shadow user insert conflict, reused existing row', { uid: row.id, username, org_code });
+    }
+  }
+  if (row && row.deleted_at) {
+    db.prepare('UPDATE users SET deleted_at = NULL, updated_at = ? WHERE id = ?').run(now, row.id);
+    row = db.prepare('SELECT * FROM users WHERE id = ?').get(row.id);
+  }
+  if (row && (row.display_name !== display_name || row.role !== role)) {
+    db.prepare('UPDATE users SET display_name = ?, role = ?, updated_at = ? WHERE id = ?').run(display_name, role, now, row.id);
+    row = db.prepare('SELECT * FROM users WHERE id = ?').get(row.id);
+  }
+  // 平台管理员登录时，历史无主数据划归该账号（幂等）
+  if (!org_code && role === 'admin') {
+    for (const t of BACKFILL_TABLES) {
+      try {
+        db.prepare(`UPDATE ${t} SET user_id = ? WHERE user_id IS NULL`).run(row.id);
+      } catch (_) {}
+    }
+  }
+  return row;
+}
+
+/** 调认证中心 /api/login（含超时与错误归一），返回用户信息与 Set-Cookie */
+async function remoteLogin(cfg, { org, uname, password }, log) {
+  if (!uname || !password) return { ok: false, status: 400, error: '请输入账号和密码' };
+  const base = authBaseUrl(cfg);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(base + '/api/login', {
+      method: 'POST',
+      // hai-v2b check_origin 中间件要求：POST 必须带 x-v2b: studio（服务端调用不发送 sec-fetch-site，天然非跨站）
+      headers: { 'Content-Type': 'application/json', 'x-v2b': 'studio' },
+      body: JSON.stringify({ code: org, username: uname, password }),
+      signal: controller.signal,
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      log && log.warn && log.warn('auth center login rejected', {
+        status: res.status,
+        detail: body?.detail || body?.message || body,
+        has_org_code: !!org,
+        username: uname,
+      });
+      const msg =
+        body?.detail ||
+        (res.status === 401 ? '企业编码、账号或密码有误，或账号已停用' : '认证中心登录失败，请稍后重试');
+      return { ok: false, status: res.status === 401 ? 401 : 502, error: msg };
+    }
+    const setCookies = typeof res.headers.getSetCookie === 'function'
+      ? res.headers.getSetCookie()
+      : [res.headers.get('set-cookie') || ''];
+    return { ok: true, user: body, setCookies };
+  } catch (e) {
+    if (e.name === 'AbortError') return { ok: false, status: 504, error: '认证中心响应超时，请稍后重试' };
+    log.error('auth center unreachable', { base, error: e.message });
+    return { ok: false, status: 502, error: '认证中心不可达，请稍后重试' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 捕获认证中心会话 Cookie（内存 + 数据库双写，12 小时与认证中心一致） */
+function captureV2bSession(db, uid, setCookies) {
+  try {
+    for (const c of setCookies || []) {
+      const m = String(c).match(/v2b_session=([^;\s]+)/i);
+      if (m) {
+        const expires = Date.now() + 12 * 3600 * 1000;
+        v2bSessionStore.set(uid, { value: m[1], expires });
+        db.prepare('UPDATE users SET v2b_session = ?, v2b_session_expires = ? WHERE id = ?').run(m[1], expires, uid);
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function login(db, log, cfg, { mode, org_code, username, password }) {
   const uname = String(username || '').trim();
   const org = String(org_code || '').trim();
-  if (!uname || !password) return { ok: false, status: 400, error: '请输入账号和密码' };
   if (mode === 'enterprise' && !org) return { ok: false, status: 400, error: '请输入企业编码' };
-  const row = db
-    .prepare(`SELECT * FROM users WHERE username = ? AND org_code = ? AND deleted_at IS NULL`)
-    .get(uname, mode === 'enterprise' ? org : '');
-  if (!row || !verifyPassword(password, row.password_hash)) {
-    return {
-      ok: false,
-      status: 401,
-      error: mode === 'enterprise' ? '企业编码、账号或密码错误' : '账号或密码错误',
-    };
-  }
-  const token = jwt.sign({ uid: row.id, role: row.role || 'user' }, cachedSecret, { expiresIn: '30d' });
-  log.info('user login', { uid: row.id, username: uname, mode: mode || 'platform' });
-  return { ok: true, token, user: publicUser(row) };
+
+  const remote = await remoteLogin(cfg, { org: mode === 'enterprise' ? org : '', uname, password: String(password || '') }, log);
+  if (!remote.ok) return remote;
+  const body = remote.user;
+
+  const extRole = String(body?.role || 'viewer');
+  const role = ROLE_MAP[extRole] || 'user';
+  const user = upsertShadowUser(db, {
+    username: String(body?.username || uname),
+    org_code: String(body?.code ?? org),
+    display_name: String(body?.name || uname),
+    role,
+  }, log);
+  captureV2bSession(db, user.id, remote.setCookies);
+  const token = jwt.sign({ uid: user.id, role: user.role }, cachedSecret, { expiresIn: '12h' });
+  log.info('user login via auth center', { uid: user.id, username: uname, org_code: user.org_code, ext_role: extRole });
+  return { ok: true, token, user: publicUser(user) };
+}
+
+/** 白模工作台会话重建：当前平台用户输入认证中心账号密码，重建并缓存会话（不改平台登录态） */
+async function v2bSessionLogin(db, log, cfg, uid, { mode, org_code, username, password }) {
+  const uname = String(username || '').trim();
+  const org = String(org_code || '').trim();
+  if (mode === 'enterprise' && !org) return { ok: false, status: 400, error: '请输入企业编码' };
+  const remote = await remoteLogin(cfg, { org: mode === 'enterprise' ? org : '', uname, password: String(password || '') }, log);
+  if (!remote.ok) return remote;
+  captureV2bSession(db, uid, remote.setCookies);
+  log.info('v2b session captured for platform user', { uid, username: uname, ext_role: remote.user?.role });
+  return { ok: true, user: remote.user };
 }
 
 function verifyToken(token) {
@@ -126,34 +226,4 @@ function getUserById(db, id) {
   return row ? publicUser(row) : null;
 }
 
-function createUser(db, log, { username, password, display_name, role, org_code }) {
-  const uname = String(username || '').trim();
-  const org = String(org_code || '').trim();
-  if (!uname || !password) return { ok: false, error: '账号和密码必填' };
-  if (String(password).length < 6) return { ok: false, error: '密码至少 6 位' };
-  if (role && !['admin', 'user'].includes(role)) return { ok: false, error: 'role 只能是 admin 或 user' };
-  const dup = db
-    .prepare(`SELECT id FROM users WHERE username = ? AND org_code = ? AND deleted_at IS NULL`)
-    .get(uname, org);
-  if (dup) {
-    return { ok: false, error: org ? `企业「${org}」下账号已存在` : '账号已存在' };
-  }
-  const now = new Date().toISOString();
-  const info = db
-    .prepare(
-      `INSERT INTO users (username, password_hash, display_name, role, org_code, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(uname, hashPassword(password), String(display_name || '').trim(), role === 'admin' ? 'admin' : 'user', org, now, now);
-  const row = db.prepare(`SELECT * FROM users WHERE id = ?`).get(info.lastInsertRowid);
-  log.info('user created', { uid: row.id, username: uname, org_code: org, role: row.role });
-  return { ok: true, user: publicUser(row) };
-}
-
-function listUsers(db) {
-  return db
-    .prepare(`SELECT id, username, display_name, role, org_code, created_at FROM users WHERE deleted_at IS NULL ORDER BY id ASC`)
-    .all();
-}
-
-module.exports = { initSecret, ensureSeedAdmin, hashPassword, verifyPassword, login, verifyToken, getUserById, createUser, listUsers };
+module.exports = { initSecret, login, verifyToken, getUserById, authBaseUrl, getStoredV2bSession, v2bSessionLogin };

@@ -25,15 +25,17 @@ const sceneModelMapRoutes = require('./sceneModelMap');
 function setupRouter(cfg, db, log) {
   const r = express.Router();
 
-  // ---------- 认证（登录接口免鉴权，其余接口全部要求登录，用户之间数据隔离） ----------
-  const auth = require('./auth')(db, log);
+  // ---------- 认证（登录委托 hai-v2b 认证中心；登录接口免鉴权，其余接口全部要求登录，用户之间数据隔离） ----------
+  const auth = require('./auth')(db, cfg, log);
   const { authRequired, requireAdmin, checkOwnership } = require('../middleware/auth').create(db, cfg, log);
   r.post('/auth/login', auth.login);
   r.get('/auth/me', authRequired, auth.me);
+  r.get('/auth/v2b-url', authRequired, auth.v2bUrl);
+  r.get('/auth/v2b-session-status', authRequired, auth.v2bSessionStatus);
+  r.post('/auth/v2b-login', authRequired, auth.v2bLogin);
+  r.get('/auth/v2b-embed-url', authRequired, auth.v2bEmbedUrl);
   r.use(authRequired);
   r.use('/admin', requireAdmin);
-  r.get('/admin/users', auth.listUsers);
-  r.post('/admin/users', auth.createUser);
 
   const drama = dramaRoutes(db, cfg, log);
   const task = taskRoutes(db, log);
@@ -272,7 +274,15 @@ function setupRouter(cfg, db, log) {
   const shortFilmRoutes = require('./shortFilms');
   const shortFilms = shortFilmRoutes(db, cfg, log);
   r.get('/short-films', shortFilms.list);
-  r.post('/short-films', uploadModule.upload.array('files', 9), shortFilms.create);
+  r.post(
+    '/short-films',
+    shortFilmRoutes.uploadMiddleware.fields([
+      { name: 'files', maxCount: 9 },
+      { name: 'videos', maxCount: 3 },
+      { name: 'audios', maxCount: 3 },
+    ]),
+    shortFilms.create
+  );
   r.get('/short-films/:id', checkOwnership('short_films'), shortFilms.get);
   r.post('/short-films/:id/generate', checkOwnership('short_films'), shortFilms.generate);
   r.delete('/short-films/:id', checkOwnership('short_films'), shortFilms.delete);

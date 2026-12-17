@@ -8,7 +8,7 @@
         </h1>
         <span class="breadcrumb-sep">›</span>
         <span class="page-title">{{ drama?.title || '剧集管理' }}</span>
-        <el-button class="btn-back-list" @click="router.push('/')">
+        <el-button class="btn-back-list" @click="router.push({ path: '/', query: { view: 'dramas' } })">
           <el-icon><ArrowLeft /></el-icon>返回列表
         </el-button>
         <div class="header-actions">
@@ -29,7 +29,7 @@
     <main class="main" v-loading="loading">
       <!-- 基本信息 + 设置 -->
       <section class="section card">
-        <div class="section-title">剧集信息</div>
+        <div class="section-title">{{ isShortVideo ? '短片信息' : '剧集信息' }}</div>
         <el-form :model="infoForm" label-width="110px" label-position="left" class="info-form">
           <el-row :gutter="24">
             <el-col :span="12">
@@ -60,26 +60,38 @@
                 </el-select>
               </el-form-item>
             </el-col>
+            <el-col v-if="isShortVideo && shortKind" :span="24">
+              <el-form-item label="内容类型">
+                <span class="short-kind-tag">{{ shortKind.label }}</span>
+                <span class="short-kind-desc">{{ shortKind.desc }}｜建议 {{ shortKind.duration }} 秒</span>
+              </el-form-item>
+            </el-col>
             <el-col :span="24">
-              <el-form-item label="故事梗概">
-                <el-input v-model="infoForm.description" type="textarea" :rows="3" placeholder="一句话描述故事梗概" @blur="saveInfo" />
+              <el-form-item :label="terms.story">
+                <el-input
+                  v-model="infoForm.description"
+                  type="textarea"
+                  :rows="3"
+                  :placeholder="isShortVideo ? '一句话说明这条短片要拍什么（钩子、场景、卖点、CTA）' : '一句话描述故事梗概'"
+                  @blur="saveInfo"
+                />
               </el-form-item>
             </el-col>
           </el-row>
         </el-form>
       </section>
 
-      <!-- 分集列表 -->
+      <!-- 分集列表（短剧：分集 / 创意短片：分条） -->
       <section class="section card">
         <div class="section-header">
-          <div class="section-title">分集列表</div>
-          <span class="section-count">共 {{ episodes.length }} 集</span>
-          <EpisodeBatchImportDialog ref="episodeBatchImportDialogRef" :start-episode-number="nextEpisodeNumber" style="margin-left: auto" @import="onBatchImportEpisodes" />
+          <div class="section-title">{{ isShortVideo ? '分条列表' : '分集列表' }}</div>
+          <span class="section-count">共 {{ episodes.length }} {{ isShortVideo ? '条' : '集' }}</span>
+          <EpisodeBatchImportDialog v-if="!isShortVideo" ref="episodeBatchImportDialogRef" :start-episode-number="nextEpisodeNumber" style="margin-left: auto" @import="onBatchImportEpisodes" />
           <el-button size="small" type="primary" :loading="addingEpisode" @click="onAddEpisode">
-            <el-icon><Plus /></el-icon>新增一集
+            <el-icon><Plus /></el-icon>新增一{{ isShortVideo ? '条' : '集' }}
           </el-button>
         </div>
-        <div v-if="episodes.length === 0" class="empty-tip">暂无分集，点击「新增一集」开始创作</div>
+        <div v-if="episodes.length === 0" class="empty-tip">暂无{{ isShortVideo ? '成片' : '分集' }}，点击「新增一{{ isShortVideo ? '条' : '集' }}」开始创作</div>
         <div v-else class="episode-grid">
           <div
             v-for="ep in episodes"
@@ -89,7 +101,7 @@
             @click="goEpisode(ep.id)"
           >
             <div class="episode-card-header">
-              <span class="episode-num">第 {{ ep.episode_number ?? ep.number ?? '?' }} 集</span>
+              <span class="episode-num">第 {{ ep.episode_number ?? ep.number ?? '?' }} {{ isShortVideo ? '条' : '集' }}</span>
               <el-button
                 size="small"
                 type="danger"
@@ -101,7 +113,7 @@
               />
             </div>
             <div class="episode-title">{{ ep.title || '未命名' }}</div>
-            <div class="episode-preview">{{ (ep.script_content || '').slice(0, 20) || '暂无剧本' }}</div>
+            <div class="episode-preview">{{ (ep.script_content || '').slice(0, 20) || '暂无' + (isShortVideo ? '短片脚本' : '剧本') }}</div>
             <div class="episode-stats">
               <span class="ep-stat">
                 <span class="ep-stat-num">{{ ep.storyboards?.length ?? 0 }}</span> 分镜
@@ -531,6 +543,7 @@ import { ArrowLeft, VideoPlay, Plus, Delete, Sunny, Moon, PictureFilled, Grid } 
 import EpisodeBatchImportDialog from '@/components/EpisodeBatchImportDialog.vue'
 import StylePickerButton from '@/components/StylePickerButton.vue'
 import { useTheme } from '@/composables/useTheme'
+import { getProjectTerms, getShortVideoKind } from '@/constants/shortVideoPresets'
 import { useAgentContext } from '@/stores/agentContext'
 import { dramaAPI } from '@/api/drama'
 import { characterLibraryAPI } from '@/api/characterLibrary'
@@ -847,6 +860,10 @@ async function generateDramaPropImg() {
 const loading = ref(false)
 const drama = ref(null)
 const episodes = ref([])
+// 创意短片模式（单集成片）
+const isShortVideo = computed(() => drama.value?.kind === 'short_video')
+const terms = computed(() => getProjectTerms(drama.value?.kind))
+const shortKind = computed(() => getShortVideoKind(drama.value?.metadata?.style_preset))
 const nextEpisodeNumber = computed(() => (
   episodes.value.length > 0
     ? Math.max(...episodes.value.map((e) => Number(e.episode_number) || 0), 0) + 1
@@ -1335,6 +1352,18 @@ html.light .section-title { color: #18181b; }
 .section-header .section-title { margin-bottom: 0; }
 .section-count { color: #71717a; font-size: 0.85rem; }
 .info-form { max-width: 100%; }
+.short-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(236, 72, 153, 0.12);
+  border: 1px solid rgba(236, 72, 153, 0.3);
+  color: #f472b6;
+  margin-right: 10px;
+}
+.short-kind-desc { font-size: 12px; color: #71717a; }
 .empty-tip { color: #71717a; text-align: center; padding: 32px; }
 
 /* 分集卡片 */

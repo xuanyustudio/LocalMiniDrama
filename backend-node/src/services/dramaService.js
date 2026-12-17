@@ -41,23 +41,41 @@ function createDrama(db, log, req) {
   if (!meta.storage_folder_label) {
     meta.storage_folder_label = storageLayout.sanitizeFolderLabel(req.title || '');
   }
+  // 创意短片专属参数（内容类型 / 视觉风格 / 目标时长）存 metadata，零结构改动
+  const kind = req.kind === 'short_video' ? 'short_video' : 'drama';
+  if (req.style_preset) meta.style_preset = String(req.style_preset);
+  if (req.visual_style) meta.visual_style = String(req.visual_style);
+  if (req.target_duration) meta.target_duration = Number(req.target_duration) || null;
   const metadataStr = Object.keys(meta).length ? JSON.stringify(meta) : null;
   const stmt = db.prepare(`
-    INSERT INTO dramas (title, description, genre, style, metadata, status, user_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)
+    INSERT INTO dramas (title, description, genre, style, metadata, kind, status, user_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?)
   `);
   const info = stmt.run(
     req.title || '',
     req.description || null,
     req.genre || null,
-    req.style || 'realistic',
+    // 视觉风格：优先显式 style；创意短片的新建面板传的是 visual_style，需落到 dramas.style（制作页读这一列）
+    req.style || meta.visual_style || 'realistic',
     metadataStr,
+    kind,
     userId,
     now,
     now
   );
   const id = info.lastInsertRowid;
-  log.info('Drama created', { drama_id: id, user_id: userId });
+  // 创意短片：自动创建唯一一集（EP1「成片」），复用分集/剧本/分镜/视频整条链路
+  if (kind === 'short_video') {
+    try {
+      db.prepare(
+        `INSERT INTO episodes (drama_id, episode_number, title, script_content, status, created_at, updated_at)
+         VALUES (?, 1, ?, '', 'draft', ?, ?)`
+      ).run(id, '成片', now, now);
+    } catch (e) {
+      log.warn('创建短片单集失败', { drama_id: id, error: e.message });
+    }
+  }
+  log.info('Drama created', { drama_id: id, user_id: userId, kind });
   return getDramaById(db, id);
 }
 
@@ -180,6 +198,10 @@ function listDramas(db, query) {
   if (query.genre) {
     sql += ' AND genre = ?';
     params.push(query.genre);
+  }
+  if (query.kind) {
+    sql += ' AND kind = ?';
+    params.push(String(query.kind));
   }
   if (query.keyword) {
     sql += ' AND (title LIKE ? OR description LIKE ?)';
@@ -312,6 +334,7 @@ function rowToDrama(r) {
     description: r.description,
     genre: r.genre,
     style: r.style || 'realistic',
+    kind: r.kind || 'drama',
     total_episodes: r.total_episodes ?? 1,
     total_duration: r.total_duration ?? 0,
     status: r.status || 'draft',

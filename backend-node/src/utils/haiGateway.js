@@ -93,40 +93,89 @@ function haiImageConf(config) {
  *   - 仅首帧 / 纯文生视频 → I2V（首帧精确控制、尾帧可选；无首帧即文生视频）
  * @returns {{ modifier: string, modifications: object }}
  */
-function buildHaiVideoRequest({ prompt, duration, aspectRatio, firstFrame, lastFrame, refImages, refAudios, conf }) {
+/** 素材指代标签归一：Seedance 风格 @图片N/@视频N/@音频N → HAI 的 <Picture N>/<Video N>/<Audio N> */
+function normalizeHaiRefTags(prompt) {
+  return String(prompt || '')
+    .replace(/@图片\s*(\d+)/g, '<Picture $1>')
+    .replace(/@视频\s*(\d+)/g, '<Video $1>')
+    .replace(/@音频\s*(\d+)/g, '<Audio $1>');
+}
+
+function buildHaiVideoRequest({ prompt, duration, aspectRatio, firstFrame, lastFrame, refImages, refVideos, refAudios, referenceMeta, conf }) {
   const durationSeconds = normalizeHaiVideoDuration(duration);
   const aspect = haiVideoAspect(aspectRatio);
   const refs = (Array.isArray(refImages) ? refImages.filter(Boolean) : []).slice(0, 9);
-  // H3 R2V 音频驱动：参考音色后模型直接生成口型同步的语音；I2V 不支持 ref_audios，有音频强制走 R2V
+  // H3 R2V 全能参考：图/视频/音频三素材可同时驱动（prompt 里用 <Picture N>/<Video N>/<Audio N> 指代）；
+  // I2V 不支持 ref_audios/ref_videos，任一存在即强制走 R2V
   const audios = (Array.isArray(refAudios) ? refAudios.filter(Boolean) : []).slice(0, 3);
+  const videos = (Array.isArray(refVideos) ? refVideos.filter(Boolean) : []).slice(0, 3);
   const envModifier = String(process.env.HAI_VIDEO_MODIFIER || process.env.HAI_MODIFIER || '').trim().toLowerCase();
   const forceR2v = envModifier === 'videominimaxh3r2v';
   const forceI2v = envModifier === 'videominimaxh3i2v';
-  const useR2v = forceR2v || (!forceI2v && (refs.length > 0 || audios.length > 0));
+  const useR2v = forceR2v || (!forceI2v && (refs.length > 0 || videos.length > 0 || audios.length > 0));
+  // Seedance 风格 @图片N → HAI <Picture N>（短剧全能段落提示词按 @图片N 生成，提交 HAI 前归一化）
+  const finalPrompt = normalizeHaiRefTags(prompt);
 
   if (useR2v) {
     const lines = [];
+    // 编号规则（与 H3 转义侧的素材编排一致）：首帧 → <Picture 1>，尾帧 → <Picture 2>，参考图 → 其后
+    let picNo = 1;
     if (firstFrame) {
-      lines.push('<Picture 1> 为视频首帧画面，整段视频必须从 <Picture 1> 这一帧开始运动，保持其中人物长相、服饰与场景光线一致。');
+      lines.push(`<Picture ${picNo}> 为视频首帧画面，整段视频必须从 <Picture ${picNo}> 这一帧开始运动，保持其中人物长相、服饰与场景光线一致。`);
+      picNo += 1;
     }
-    if (refs.length > 0) {
-      const startNo = firstFrame ? 2 : 1;
-      lines.push(`<Picture ${startNo}> 起为角色/场景一致性参考，只用于人物长相服饰、道具外观与环境色调，不复制参考图的版式、排版与文字。`);
+    // R2V 协议没有独立的 last_frame 字段：尾帧作为关键帧参考图传入，并用说明行锁定结尾画面
+    if (lastFrame) {
+      lines.push(`<Picture ${picNo}> 为视频尾帧画面，整段视频必须在结束时收敛到 <Picture ${picNo}> 这一帧的画面状态、构图与光线。`);
+      picNo += 1;
     }
-    if (audios.length > 0) {
-      lines.push('<Audio 1> 为说话角色的音色参考：画面中角色以 <Audio 1> 的音色开口说出台词（提示词中「」内的对白），口型与语音严格同步，声音情绪贴合台词。');
+    // 精确映射行：有 referenceMeta（用户填写的用途/素材名称）时逐条指代；否则退回通用说明
+    const imgStart = picNo;
+    const metaImages = (referenceMeta && Array.isArray(referenceMeta.images) ? referenceMeta.images : []);
+    const metaVideos = (referenceMeta && Array.isArray(referenceMeta.videos) ? referenceMeta.videos : []);
+    const metaAudios = (referenceMeta && Array.isArray(referenceMeta.audios) ? referenceMeta.audios : []);
+    const hasMetaNote = (arr, i) => arr[i] && String(arr[i].note || '').trim();
+    if (refs.length > 0 && refs.some((_, i) => hasMetaNote(metaImages, i))) {
+      const parts = refs
+        .map((_, i) => (hasMetaNote(metaImages, i) ? `<Picture ${imgStart + i}>：${String(metaImages[i].note).trim()}` : null))
+        .filter(Boolean);
+      lines.push(`素材指代：${parts.join('；')}。`);
+    } else if (refs.length > 0) {
+      const tags = refs.map((_, i) => `<Picture ${imgStart + i}>`).join('、');
+      lines.push(`${tags} 为角色/场景一致性参考，只用于人物长相服饰、道具外观与环境色调，不复制参考图的版式、排版与文字。`);
     }
+    if (videos.length > 0 && videos.some((_, i) => hasMetaNote(metaVideos, i))) {
+      const parts = videos
+        .map((_, i) => (hasMetaNote(metaVideos, i) ? `<Video ${i + 1}>：${String(metaVideos[i].note).trim()}` : null))
+        .filter(Boolean);
+      lines.push(`素材指代：${parts.join('；')}。`);
+    } else if (videos.length > 0) {
+      const tags = videos.map((_, i) => `<Video ${i + 1}>`).join('、');
+      lines.push(`${tags} 为参考视频：借鉴其运镜方式、节奏与画面风格，不照抄其具体内容。`);
+    }
+    if (audios.length > 0 && audios.some((_, i) => hasMetaNote(metaAudios, i))) {
+      const parts = audios
+        .map((_, i) => (hasMetaNote(metaAudios, i) ? `<Audio ${i + 1}>：${String(metaAudios[i].note).trim()}` : null))
+        .filter(Boolean);
+      lines.push(`素材指代：${parts.join('；')}。`);
+    } else if (audios.length > 0) {
+      const tags = audios.map((_, i) => `<Audio ${i + 1}>`).join('、');
+      lines.push(`${tags} 为说话角色的音色参考：画面中角色以该音色开口说出台词（提示词中「」内的对白），口型与语音严格同步，声音情绪贴合台词。`);
+    }
+    const modifications = {
+      prompt: (lines.join(' ') + ' ' + finalPrompt).trim(),
+      // 首帧、尾帧都进入 ref_images（R2V 无独立尾帧字段），顺序与提示词编号严格对应
+      ref_images: [firstFrame, lastFrame, ...refs].filter(Boolean).slice(0, 9),
+      ref_audios: audios,
+      duration_seconds: durationSeconds,
+      aspect_ratio: aspect,
+      megapixels: conf.megapixels,
+      enable_lightning_lora: conf.lightning,
+    };
+    if (videos.length > 0) modifications.ref_videos = videos;
     return {
       modifier: HAI_VIDEO_MODIFIER_R2V,
-      modifications: {
-        prompt: (lines.join(' ') + ' ' + String(prompt || '')).trim(),
-        ref_images: [firstFrame, ...refs].filter(Boolean).slice(0, 9),
-        ref_audios: audios,
-        duration_seconds: durationSeconds,
-        aspect_ratio: aspect,
-        megapixels: conf.megapixels,
-        enable_lightning_lora: conf.lightning,
-      },
+      modifications,
     };
   }
 

@@ -14,10 +14,34 @@ async function generateStory(db, log, body) {
   const cfg = loadConfig();
   const style = body.style || body.genre || null;
   const type = body.type || null;
-  const episodeCount = Math.max(1, Math.floor(Number(body.episode_count) || 1));
+  let episodeCount = Math.max(1, Math.floor(Number(body.episode_count) || 1));
 
-  const systemPrompt = promptI18n.getStoryExpansionSystemPrompt(cfg, episodeCount);
+  let systemPrompt = promptI18n.getStoryExpansionSystemPrompt(cfg, episodeCount);
   const userPrompt = promptI18n.buildStoryExpansionUserPrompt(cfg, premise, style, type, episodeCount);
+
+  // 创意短片：注入内容类型 / 视觉风格 / 时长要求，固定单集
+  try {
+    const dramaId = Number(body.drama_id || body.dramaId);
+    if (dramaId) {
+      const d = db.prepare('SELECT kind, style, metadata FROM dramas WHERE id = ? AND deleted_at IS NULL').get(dramaId);
+      if (d && d.kind === 'short_video') {
+        let meta = {};
+        try { meta = JSON.parse(d.metadata || '{}'); } catch (_) {}
+        const { resolveShortVideoKind, buildShortVideoPromptSuffix } = require('../constants/shortVideoPresets');
+        const { resolveStylePreset } = require('../constants/generationStylePresets');
+        const kindPreset = resolveShortVideoKind(meta.style_preset);
+        // 以 dramas.style 为准（详情页可修改，生成链路实际使用），metadata.visual_style 仅作兜底
+        const vstyle = resolveStylePreset(d.style || meta.visual_style);
+        systemPrompt += buildShortVideoPromptSuffix({
+          kindPreset,
+          visualStyleZh: vstyle ? vstyle.zh : null,
+          duration: meta.target_duration || (kindPreset && kindPreset.duration),
+          aspectRatio: meta.aspect_ratio,
+          count: episodeCount,
+        });
+      }
+    }
+  } catch (_) {}
 
   // 每集约 800 字（中文）≈ 1600 token，多留余量作为最低需求；
   // 不使用 max_tokens 硬上限，而是用 min_max_tokens 确保即使用户 AI 配置了小上限也能保证基本输出量。

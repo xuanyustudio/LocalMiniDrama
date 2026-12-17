@@ -5,10 +5,6 @@
         <span class="side-brand-main">短片创作平台</span>
         <span class="side-brand-sub">LocalMiniDrama</span>
       </div>
-      <button class="side-new" @click="goNewProject">
-        <el-icon><Plus /></el-icon>
-        <span>新建项目</span>
-      </button>
       <nav class="side-nav">
         <button
           v-for="item in sideNav"
@@ -32,13 +28,13 @@
 
     <div class="layout-main">
       <header class="topbar">
-        <div class="crumb">工作台 <span class="crumb-sep">/</span> {{ viewTitle }}</div>
+        <div class="crumb">
+          工作台 <span class="crumb-sep">/</span> {{ viewTitle }}
+          <el-button v-if="mainView === 'v2b'" size="small" class="topbar-btn" @click="openV2bInNewTab">新窗口打开</el-button>
+        </div>
         <div class="topbar-actions">
           <el-button v-if="user && user.role === 'admin'" class="topbar-btn" @click="$router.push('/admin-templates')">
             <el-icon><MagicStick /></el-icon>模板管理
-          </el-button>
-          <el-button v-if="user && user.role === 'admin'" class="topbar-btn" @click="$router.push('/admin-users')">
-            <el-icon><User /></el-icon>用户管理
           </el-button>
           <el-button class="topbar-btn" :title="isDark ? '切换到浅色模式' : '切换到暗色模式'" @click="toggleTheme">
             <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
@@ -76,6 +72,37 @@
                     <el-icon class="hero-preview-remove" @click="removeHeroFile(i)"><Delete /></el-icon>
                   </div>
                 </div>
+                <div v-if="heroVideoPreviews.length" class="hero-previews">
+                  <div v-for="(p, i) in heroVideoPreviews" :key="'v' + i" class="hero-preview-item video">
+                    <video :src="p" muted preload="metadata"></video>
+                    <el-icon class="hero-preview-remove" @click="removeHeroVideo(i)"><Delete /></el-icon>
+                  </div>
+                </div>
+                <div v-if="heroAudioNames.length" class="hero-audios">
+                  <span v-for="(n, i) in heroAudioNames" :key="'a' + i" class="hero-audio-chip">
+                    {{ n }}
+                    <el-icon class="hero-audio-del" @click="removeHeroAudio(i)"><Delete /></el-icon>
+                  </span>
+                </div>
+                <div v-if="heroRefVideos.length || heroRefAudios.length" class="hero-previews">
+                  <div v-for="(u, i) in heroRefVideos" :key="'rv' + i" class="hero-preview-item video">
+                    <video :src="u" muted preload="metadata"></video>
+                    <el-icon class="hero-preview-remove" @click="removeHeroRefVideo(i)"><Delete /></el-icon>
+                  </div>
+                  <span v-for="(u, i) in heroRefAudios" :key="'ra' + i" class="hero-audio-chip">
+                    模板音频 {{ i + 1 }}
+                    <el-icon class="hero-audio-del" @click="removeHeroRefAudio(i)"><Delete /></el-icon>
+                  </span>
+                </div>
+                <div v-if="hasHeroRefMaterials" class="hero-ref-notes-wrap">
+                  <p class="hero-ref-notes-hint">素材指代（在冒号后填写每个素材的用途，生成时按标签传给模型）：</p>
+                  <textarea
+                    v-model="heroRefNotes"
+                    class="hero-ref-notes"
+                    rows="3"
+                    placeholder="<Picture 1>：女主角形象参考&#10;<Video 1>：城市夜景运镜参考"
+                  ></textarea>
+                </div>
                 <div v-if="heroRefUrls.length" class="hero-previews">
                   <div v-for="(u, i) in heroRefUrls" :key="'u' + i" class="hero-preview-item">
                     <img :src="u" alt="模板参考图" />
@@ -90,6 +117,29 @@
                       </el-button>
                     </el-upload>
                     <template v-if="heroMode === 'video'">
+                      <el-upload :show-file-list="false" :auto-upload="false" accept="video/mp4,video/quicktime,video/webm" multiple :on-change="onHeroVideoChange">
+                        <el-button size="small" class="hero-tool-btn" :disabled="heroBusy">
+                          <el-icon><VideoPlay /></el-icon>参考视频{{ heroVideoFiles.length ? ` ${heroVideoFiles.length}/3` : '' }}
+                        </el-button>
+                      </el-upload>
+                      <el-upload :show-file-list="false" :auto-upload="false" accept="audio/*" multiple :on-change="onHeroAudioChange">
+                        <el-button size="small" class="hero-tool-btn" :disabled="heroBusy">
+                          <el-icon><Mic /></el-icon>参考音频{{ heroAudioFiles.length ? ` ${heroAudioFiles.length}/3` : '' }}
+                        </el-button>
+                      </el-upload>
+                      <el-select
+                        v-model="heroVideoModel"
+                        size="small"
+                        class="hero-select"
+                        style="width: 170px"
+                        placeholder="默认模型"
+                        clearable
+                        :disabled="heroBusy"
+                      >
+                        <el-option-group v-for="g in heroVideoModelGroups" :key="g.label" :label="g.label">
+                          <el-option v-for="m in g.models" :key="m" :label="m" :value="m" />
+                        </el-option-group>
+                      </el-select>
                       <el-select v-model="heroDuration" size="small" class="hero-select" :disabled="heroBusy">
                         <el-option label="5 秒" :value="5" />
                         <el-option label="10 秒" :value="10" />
@@ -100,14 +150,36 @@
                         <el-option label="1:1" value="1:1" />
                       </el-select>
                     </template>
-                    <el-select v-else v-model="heroImageRatio" size="small" class="hero-select" :disabled="heroBusy">
+                    <el-select
+                      v-if="heroMode !== 'video'"
+                      v-model="heroImageModel"
+                      size="small"
+                      class="hero-select"
+                      style="width: 170px"
+                      placeholder="默认模型"
+                      clearable
+                      :disabled="heroBusy"
+                    >
+                      <el-option-group v-for="g in heroImageModelGroups" :key="g.label" :label="g.label">
+                        <el-option v-for="m in g.models" :key="m" :label="m" :value="m" />
+                      </el-option-group>
+                    </el-select>
+                    <el-select v-if="heroMode !== 'video'" v-model="heroImageRatio" size="small" class="hero-select" :disabled="heroBusy">
                       <el-option label="1:1" value="1:1" />
                       <el-option label="16:9" value="16:9" />
                       <el-option label="9:16" value="9:16" />
                     </el-select>
                   </div>
-                  <el-button type="primary" round class="hero-send" :loading="heroBusy" @click="onHeroSubmit">
-                    {{ heroMode === 'image' ? '生成图片' : '生成短片' }}
+                  <el-button
+                    round
+                    class="hero-send"
+                    :loading="heroBusy"
+                    :disabled="heroBusy"
+                    :title="heroMode === 'image' ? '生成图片' : '生成短片'"
+                    :aria-label="heroMode === 'image' ? '生成图片' : '生成短片'"
+                    @click="onHeroSubmit"
+                  >
+                    <el-icon v-if="!heroBusy" class="hero-send-icon"><ArrowUp /></el-icon>
                   </el-button>
                 </div>
               </div>
@@ -119,26 +191,44 @@
 
           <!-- 推荐模板区 -->
           <div class="tpl-section">
-            <div class="tpl-cats">
-              <button class="tpl-cat" :class="{ active: templateFilter === 'all' }" @click="templateFilter = 'all'">全部</button>
-              <button class="tpl-cat" v-for="c in templateCats" :key="c" :class="{ active: templateFilter === c }" @click="templateFilter = c">{{ c }}</button>
+            <div class="tpl-bar">
+              <div class="tpl-cats">
+                <button class="tpl-cat" :class="{ active: templateFilter === 'featured' }" @click="templateFilter = 'featured'">推荐</button>
+                <button class="tpl-cat" :class="{ active: templateFilter === 'all' }" @click="templateFilter = 'all'">全部</button>
+                <button class="tpl-cat" v-for="c in templateCats" :key="c" :class="{ active: templateFilter === c }" @click="templateFilter = c">{{ c }}</button>
+              </div>
+              <button class="tpl-more" v-if="filteredTemplates.length > 8" @click="showAllTemplates = !showAllTemplates">
+                {{ showAllTemplates ? '收起' : '查看更多' }}
+              </button>
             </div>
             <div v-loading="templatesLoading" class="tpl-grid">
-              <div v-for="t in visibleTemplates" :key="t.id" class="tpl-card" @click="applyTemplate(t)">
+              <div v-for="t in visibleTemplates" :key="t.id" class="tpl-card" @click="openTemplateDialog(t)">
                 <div class="tpl-cover">
-                  <img v-if="t.display_image" :src="t.display_image" alt="" />
-                  <video v-else-if="t.display_video" :src="t.display_video" muted preload="metadata"></video>
+                  <video
+                    v-if="tplCoverIsVideo(t)"
+                    :src="tplCoverUrl(t)"
+                    muted
+                    loop
+                    playsinline
+                    preload="metadata"
+                    @mouseenter="e => e.target.play && e.target.play().catch(() => {})"
+                    @mouseleave="e => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
+                  ></video>
+                  <img v-else-if="tplCoverUrl(t)" :src="tplCoverUrl(t)" alt="" />
                   <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
-                  <span class="tpl-type" :class="t.type">{{ t.type === 'image' ? '图片' : '视频' }}</span>
+                  <span class="tpl-type" :class="t.type">
+                    <el-icon v-if="t.type === 'video'"><VideoPlay /></el-icon>
+                    <el-icon v-else><PictureFilled /></el-icon>
+                    {{ t.type === 'image' ? '图片' : '视频' }}
+                  </span>
                   <div class="tpl-overlay">
-                    <button v-if="hasEffects(t)" class="tpl-view" @click.stop="openEffects(t)">查看效果</button>
                     <button class="tpl-make" @click.stop="applyTemplate(t)">制作同款</button>
                   </div>
                 </div>
-                <p class="tpl-title">{{ t.title }}</p>
+                <p class="tpl-name">{{ t.title }}</p>
               </div>
               <div v-if="!templatesLoading && visibleTemplates.length === 0" class="tpl-empty">
-                暂无{{ heroMode === 'image' ? '图片' : '视频' }}模板
+                暂无{{ templateFilter === 'featured' ? '推荐模板，可在模板管理里设置权重' : heroMode === 'image' ? '图片' : '视频' }}模板
               </div>
             </div>
           </div>
@@ -147,40 +237,153 @@
         <!-- 创意短片视图 -->
         <section v-show="mainView === 'shorts'" class="view">
           <div class="view-head"><h2 class="view-title">创意短片</h2></div>
-          <ShortFilmGrid
-            :films="shortFilms"
-            :loading="shortFilmsLoading"
-            empty-text="还没有短片项目，回到首页开始创作"
-            @open="openShortFilm"
-            @del="onDeleteShortFilm"
-          />
+          <div class="grid-clip">
+          <div v-loading="loading" class="project-grid">
+            <!-- 快速开始：新建创意短片（单集成片） -->
+            <div class="project-card action-card" @click="openShortNewDialog">
+              <div class="action-card-inner">
+                <h3 class="action-card-title">快速开始</h3>
+                <p style="margin: 0; font-size: 13px; color: #94a3b8; text-align: center;">
+                  探店 / 产品种草 / 品牌宣传 / 教育科普 / 校园纪实 / 活动快剪…
+                </p>
+                <div class="action-card-buttons">
+                  <el-button type="primary" size="large" class="action-btn">
+                    <el-icon><Plus /></el-icon>新建创意短片
+                  </el-button>
+                </div>
+              </div>
+            </div>
+            <!-- 创意短片项目 -->
+            <div
+              v-for="d in shortVideoDramas"
+              :key="'sv-' + d.id"
+              class="project-card"
+              @click="openProject(d.id)"
+            >
+              <div class="project-card-actions" @click.stop>
+                <el-button size="small" circle :icon="Edit" title="编辑" @click="openEditDialog(d)" />
+                <el-button size="small" type="danger" plain circle :icon="Delete" title="删除" @click="onDelete(d)" />
+              </div>
+              <div class="project-card-body">
+                <h3 class="project-title">{{ d.title || '未命名短片' }}</h3>
+                <p class="project-desc">{{ d.description || '暂无短片梗概' }}</p>
+                <div class="project-badges">
+                  <span class="badge badge-status" :class="'badge-status--' + (d.status || 'draft')">{{ formatStatus(d.status) }}</span>
+                  <span class="badge badge-kind">创意短片</span>
+                  <span v-if="d.metadata?.aspect_ratio" class="badge badge-ratio">{{ d.metadata.aspect_ratio }}</span>
+                </div>
+                <p class="project-meta">{{ formatDate(d.updated_at) }}</p>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="grid-more">
+            <el-button link type="primary" @click="switchView('projects')">查看全部项目 →</el-button>
+          </div>
+          <div v-if="!loading && shortVideoDramas.length === 0" class="empty">
+            还没有创意短片，点击上方「快速开始」创建第一条
+          </div>
+
+          <!-- 行业模板（创意短片） -->
+          <div class="tpl-section">
+            <div class="tpl-bar">
+              <div class="tpl-cats">
+                <button class="tpl-cat" :class="{ active: svTplFilter === 'featured' }" @click="svTplFilter = 'featured'">推荐</button>
+                <button class="tpl-cat" :class="{ active: svTplFilter === 'all' }" @click="svTplFilter = 'all'">全部</button>
+                <button
+                  v-for="c in svTplCats"
+                  :key="c"
+                  class="tpl-cat"
+                  :class="{ active: svTplFilter === c }"
+                  @click="svTplFilter = c"
+                >{{ svKindLabel(c) }}</button>
+              </div>
+              <button class="tpl-more" v-if="filteredSvTemplates.length > 8" @click="showAllSvTemplates = !showAllSvTemplates">
+                {{ showAllSvTemplates ? '收起' : '查看更多' }}
+              </button>
+            </div>
+            <div v-loading="templatesLoading" class="tpl-grid tpl-grid-desk">
+              <div v-for="t in visibleSvTemplates" :key="'svt-' + t.id" class="tpl-card" @click="openSvTplDetail(t)">
+                <div class="tpl-cover">
+                  <video
+                    v-if="tplMediaVideo(t)"
+                    :src="tplMediaVideo(t)"
+                    muted loop playsinline preload="metadata"
+                    @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
+                    @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
+                  ></video>
+                  <img v-else-if="tplMediaImage(t)" :src="tplMediaImage(t)" alt="" />
+                  <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
+                  <span class="tpl-type"><el-icon><VideoPlay /></el-icon>{{ svKindLabel(t.category) }}</span>
+                  <div class="tpl-overlay">
+                    <button class="tpl-make" @click.stop="applySvTemplate(t)">制作同款</button>
+                  </div>
+                </div>
+                <p class="tpl-name">{{ t.title }}</p>
+              </div>
+              <div v-if="!templatesLoading && visibleSvTemplates.length === 0" class="tpl-empty">
+                暂无创意短片模板，可在「模板管理」中添加
+              </div>
+            </div>
+          </div>
+
         </section>
 
         <!-- 资源视图 -->
-        <section v-show="mainView === 'resources'" class="view">
-          <div class="view-head"><h2 class="view-title">资源</h2></div>
-          <div class="res-grid">
-            <div class="res-card" @click="showCharLibrary = true">
-              <el-icon class="res-icon"><User /></el-icon>
-              <h3 class="res-title">素材角色</h3>
-              <p class="res-desc">公共角色素材库</p>
+        <section v-show="mainView === 'resources'" class="view view-res">
+          <div class="view-head res-head">
+            <div class="res-tabs">
+              <button class="res-tab" :class="{ active: resTab === 'character' }" @click="switchResTab('character')">角色</button>
+              <button class="res-tab" :class="{ active: resTab === 'scene' }" @click="switchResTab('scene')">场景</button>
+              <button class="res-tab" :class="{ active: resTab === 'prop' }" @click="switchResTab('prop')">道具</button>
             </div>
-            <div class="res-card" @click="showSceneLibrary = true">
-              <el-icon class="res-icon"><PictureFilled /></el-icon>
-              <h3 class="res-title">素材场景</h3>
-              <p class="res-desc">公共场景素材库</p>
+            <div class="res-toolbar">
+              <el-input
+                v-model="resKeyword"
+                placeholder="搜索名称或描述"
+                clearable
+                style="width: 200px"
+                @keyup.enter="doResSearch"
+                @clear="doResSearch"
+              />
+              <el-button class="topbar-btn" @click="doResSearch">
+                <el-icon><Search /></el-icon>搜索
+              </el-button>
             </div>
-            <div class="res-card" @click="showPropLibrary = true">
-              <el-icon class="res-icon"><Box /></el-icon>
-              <h3 class="res-title">素材道具</h3>
-              <p class="res-desc">公共道具素材库</p>
+          </div>
+          <div v-loading="resLoading" class="res-grid">
+            <div v-for="item in resList" :key="resTab + '-' + item.id" class="rcard" @click="openResDetail(item)">
+              <div class="rcard-cover">
+                <img v-if="item.image_url || item.local_path" :src="assetImageUrl(item)" alt="" />
+                <div v-else class="rcard-fallback"><el-icon><PictureFilled /></el-icon></div>
+                <span class="rcard-type">{{ resTabLabel }}</span>
+              </div>
+              <div class="rcard-body">
+                <h3 class="rcard-title">{{ item.name || '未命名' }}</h3>
+                <p class="rcard-desc">{{ item.description || '暂无描述' }}</p>
+              </div>
             </div>
+            <div v-if="!resLoading && resList.length === 0" class="res-empty">
+              暂无{{ resTabLabel }}素材，可在项目中将素材「加入素材库」后在此查看
+            </div>
+          </div>
+          <div class="res-pagination">
+            <el-pagination
+              v-model:current-page="resPage"
+              v-model:page-size="resPageSize"
+              :total="resTotal"
+              :page-sizes="[12, 24, 48]"
+              layout="total, sizes, prev, pager, next"
+              @current-change="loadResList"
+              @size-change="loadResList"
+            />
           </div>
         </section>
 
         <!-- 短剧视图 -->
         <section v-show="mainView === 'dramas'" class="view">
-          <div class="view-head"><h2 class="view-title">短剧</h2></div>
+          <div class="view-head"><h2 class="view-title">短剧工作台</h2></div>
+          <div class="grid-clip">
           <div v-loading="loading" class="projects-wrap">
         <div class="project-grid">
           <!-- 操作卡片：始终作为第一个格子 -->
@@ -216,7 +419,7 @@
             </div>
           </div>
           <div
-            v-for="d in dramas"
+            v-for="d in dramaOnlyProjects"
             :key="d.id"
             class="project-card"
             @click="openProject(d.id)"
@@ -231,7 +434,8 @@
               <p class="project-desc">{{ d.description || '暂无描述' }}</p>
               <div class="project-badges">
                 <span class="badge badge-status" :class="'badge-status--' + (d.status || 'draft')">{{ formatStatus(d.status) }}</span>
-                <span v-if="d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 集</span>
+                <span v-if="d.kind === 'short_video'" class="badge badge-kind">创意短片</span>
+                <span v-if="d.kind !== 'short_video' && d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 集</span>
                 <span v-if="totalStoryboards(d) > 0" class="badge badge-storyboards">{{ totalStoryboards(d) }} 分镜</span>
                 <span v-if="d.metadata?.aspect_ratio" class="badge badge-ratio">{{ d.metadata.aspect_ratio }}</span>
                 <span v-if="d.style" class="badge badge-style">{{ formatStyle(d.style) }}</span>
@@ -242,55 +446,97 @@
           </div>
         </div>
       </div>
+      </div>
+      <div class="grid-more">
+        <el-button link type="primary" @click="switchView('projects')">查看全部项目 →</el-button>
+      </div>
+
+          <!-- 行业模板（短剧） -->
+          <div class="tpl-section">
+            <div class="tpl-bar">
+              <div class="tpl-cats">
+                <button class="tpl-cat" :class="{ active: dramaTplFilter === 'featured' }" @click="dramaTplFilter = 'featured'">推荐</button>
+                <button class="tpl-cat" :class="{ active: dramaTplFilter === 'all' }" @click="dramaTplFilter = 'all'">全部</button>
+                <button
+                  v-for="c in dramaTplCats"
+                  :key="c"
+                  class="tpl-cat"
+                  :class="{ active: dramaTplFilter === c }"
+                  @click="dramaTplFilter = c"
+                >{{ c }}</button>
+              </div>
+              <button class="tpl-more" v-if="filteredDramaTemplates.length > 8" @click="showAllDramaTemplates = !showAllDramaTemplates">
+                {{ showAllDramaTemplates ? '收起' : '查看更多' }}
+              </button>
+            </div>
+            <div v-loading="templatesLoading" class="tpl-grid tpl-grid-desk">
+              <div v-for="t in visibleDramaTemplates" :key="'dt-' + t.id" class="tpl-card" @click="openDramaTplDetail(t)">
+                <div class="tpl-cover">
+                  <video
+                    v-if="tplMediaVideo(t)"
+                    :src="tplMediaVideo(t)"
+                    muted loop playsinline preload="metadata"
+                    @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
+                    @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
+                  ></video>
+                  <img v-else-if="tplMediaImage(t)" :src="tplMediaImage(t)" alt="" />
+                  <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
+                  <span class="tpl-type"><el-icon><VideoPlay /></el-icon>{{ (t.episodes || []).length || '短剧' }} 条</span>
+                  <div class="tpl-overlay">
+                    <button class="tpl-make" @click.stop="applyDramaTemplate(t)">制作同款</button>
+                  </div>
+                </div>
+                <p class="tpl-name">{{ t.title }}</p>
+              </div>
+              <div v-if="!templatesLoading && visibleDramaTemplates.length === 0" class="tpl-empty">
+                暂无短剧模板，可在「模板管理」中添加（含作品介绍与选集）
+              </div>
+            </div>
+          </div>
       </section>
 
         <!-- 项目汇总视图 -->
         <section v-show="mainView === 'projects'" class="view">
-          <div class="view-head"><h2 class="view-title">短片项目</h2></div>
-          <ShortFilmGrid
-            :films="shortFilms"
-            :loading="shortFilmsLoading"
-            empty-text="还没有短片项目，回到首页开始创作"
-            @open="openShortFilm"
-            @del="onDeleteShortFilm"
-          />
-          <div class="view-head"><h2 class="view-title">短剧项目</h2></div>
+          <div class="view-head"><h2 class="view-title">我的短片</h2></div>
           <div v-loading="loading" class="projects-wrap">
             <div class="project-grid">
-              <!-- 操作卡片：始终作为第一个格子 -->
-              <div class="project-card action-card">
-                <div class="action-card-inner">
-                  <h3 class="action-card-title">快速开始</h3>
-                  <div class="action-card-buttons">
-                    <el-button type="primary" size="large" class="action-btn action-btn-new" @click="goNewProject">
-                      <el-icon><Plus /></el-icon>新建短剧项目
-                    </el-button>
-                    <el-button size="large" class="action-btn action-btn-import" :loading="importing" @click="triggerImport">
-                      <el-icon><Upload /></el-icon>导入短剧项目
-                    </el-button>
+              <div
+                v-for="d in shortVideoDramas"
+                :key="'pv-sv-' + d.id"
+                class="project-card"
+                @click="openProject(d.id)"
+              >
+                <div class="project-card-actions" @click.stop>
+                  <el-button size="small" circle :icon="Edit" title="编辑" @click="openEditDialog(d)" />
+                  <el-button size="small" type="danger" plain circle :icon="Delete" title="删除" @click="onDelete(d)" />
+                </div>
+                <div class="project-card-body">
+                  <h3 class="project-title">{{ d.title || '未命名短片' }}</h3>
+                  <p class="project-desc">{{ d.description || '暂无短片梗概' }}</p>
+                  <div class="project-badges">
+                    <span class="badge badge-status" :class="'badge-status--' + (d.status || 'draft')">{{ formatStatus(d.status) }}</span>
+                    <span class="badge badge-kind">创意短片</span>
+                    <span v-if="d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 条</span>
+                    <span v-if="totalStoryboards(d) > 0" class="badge badge-storyboards">{{ totalStoryboards(d) }} 分镜</span>
+                    <span v-if="d.metadata?.aspect_ratio" class="badge badge-ratio">{{ d.metadata.aspect_ratio }}</span>
+                    <span v-if="d.style" class="badge badge-style">{{ formatStyle(d.style) }}</span>
                   </div>
-                  <div v-if="exampleList.length > 0" class="action-card-example">
-                    <div class="example-hint">
-                      <el-icon class="example-hint-icon"><QuestionFilled /></el-icon>
-                      <span class="example-hint-text">新手？试试导入示例项目快速体验</span>
-                    </div>
-                    <div class="example-list">
-                      <el-button
-                        v-for="ex in exampleList"
-                        :key="ex.filename"
-                        size="small"
-                        class="example-btn"
-                        :loading="importingExample === ex.filename"
-                        @click="onImportExample(ex)"
-                      >
-                        <el-icon><FolderOpened /></el-icon>{{ ex.name }}
-                      </el-button>
-                    </div>
-                  </div>
+                  <p class="project-meta">{{ formatDate(d.updated_at) }}</p>
                 </div>
               </div>
+              <div v-if="!loading && shortVideoDramas.length === 0" class="empty">
+                还没有创意短片，可在「创意短片」菜单中创建
+              </div>
+            </div>
+          </div>
+          <div class="view-head"><h2 class="view-title">我的短剧</h2></div>
+          <div v-loading="loading" class="projects-wrap">
+            <div class="project-grid">
+              <div v-if="!loading && dramaOnlyProjects.length === 0" class="empty">
+                还没有短剧项目，可在「短剧工作台」中创建
+              </div>
               <div
-                v-for="d in dramas"
+                v-for="d in dramaOnlyProjects"
                 :key="d.id"
                 class="project-card"
                 @click="openProject(d.id)"
@@ -305,7 +551,8 @@
                   <p class="project-desc">{{ d.description || '暂无描述' }}</p>
                   <div class="project-badges">
                     <span class="badge badge-status" :class="'badge-status--' + (d.status || 'draft')">{{ formatStatus(d.status) }}</span>
-                    <span v-if="d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 集</span>
+                    <span v-if="d.kind === 'short_video'" class="badge badge-kind">创意短片</span>
+                    <span v-if="d.kind !== 'short_video' && d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 集</span>
                     <span v-if="totalStoryboards(d) > 0" class="badge badge-storyboards">{{ totalStoryboards(d) }} 分镜</span>
                     <span v-if="d.metadata?.aspect_ratio" class="badge badge-ratio">{{ d.metadata.aspect_ratio }}</span>
                     <span v-if="d.style" class="badge badge-style">{{ formatStyle(d.style) }}</span>
@@ -316,7 +563,58 @@
               </div>
             </div>
           </div>
-        </section>
+
+          <!-- 我的图片 -->
+          <div class="view-head"><h2 class="view-title">我的图片</h2></div>
+          <div v-loading="myImagesLoading" class="res-grid">
+            <div
+              v-for="img in myImages"
+              :key="'img-' + img.id"
+              class="rcard"
+              @click="openImagePreview(assetImageUrl(img))"
+            >
+              <div class="rcard-cover">
+                <img v-if="assetImageUrl(img)" :src="assetImageUrl(img)" alt="" />
+                <div v-else class="rcard-fallback"><el-icon><PictureFilled /></el-icon></div>
+              </div>
+              <div class="rcard-body">
+                <p class="rcard-desc" style="min-height: 0;">{{ img.prompt || '无提示词' }}</p>
+              </div>
+            </div>
+            <div v-if="!myImagesLoading && myImages.length === 0" class="res-empty">
+              还没有图片，去首页生成一张试试
+            </div>
+            </div>
+
+            <!-- 我的视频（首页视频创作生成记录） -->
+            <div class="view-head"><h2 class="view-title">我的视频</h2></div>
+            <div v-loading="myVideosLoading" class="res-grid">
+              <div
+                v-for="v in myVideos"
+                :key="'vid-' + v.id"
+                class="rcard"
+                @click="openVideoPreview(v)"
+              >
+                <div class="rcard-cover" style="aspect-ratio: 16 / 9;">
+                  <video
+                    v-if="videoMediaUrl(v)"
+                    :src="videoMediaUrl(v)"
+                    muted loop playsinline preload="metadata"
+                    @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
+                    @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
+                  ></video>
+                  <div v-else class="rcard-fallback"><el-icon><VideoPlay /></el-icon></div>
+                  <span class="rcard-type">{{ v.status === 'completed' ? '视频' : formatStatus(v.status) }}</span>
+                </div>
+                <div class="rcard-body">
+                  <p class="rcard-desc" style="min-height: 0;">{{ v.prompt || '无提示词' }}</p>
+                </div>
+              </div>
+              <div v-if="!myVideosLoading && myVideos.length === 0" class="res-empty">
+                还没有视频，去首页「视频创作」生成一条试试
+              </div>
+            </div>
+            </section>
       </main>
     </div>
 
@@ -334,6 +632,14 @@
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="newForm.description" type="textarea" :rows="3" placeholder="输入项目描述（选填）" />
+        </el-form-item>
+        <el-form-item label="图片/视频风格">
+          <el-select v-model="newForm.style" style="width: 100%">
+            <el-option-group v-for="g in generationStyleOptions" :key="g.label" :label="g.label">
+              <el-option v-for="o in g.options" :key="o.value" :label="o.label" :value="o.value" />
+            </el-option-group>
+          </el-select>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #71717a;">全剧统一的画面画风，决定角色/场景/分镜图与视频的生成风格，进入项目后仍可修改</p>
         </el-form-item>
         <el-form-item label="画面比例">
           <el-select v-model="newForm.aspect_ratio" style="width: 100%">
@@ -353,26 +659,266 @@
       </template>
     </el-dialog>
 
-    <!-- 模板效果查看弹窗 -->
-    <el-dialog v-model="effectView.open" :title="`效果示例 · ${effectView.title}`" width="760px">
-      <div class="fx-grid">
-        <template v-if="effectView.type === 'image'">
-          <el-image
-            v-for="(u, i) in effectView.items"
-            :key="i"
-            :src="u"
-            :initial-index="i"
-            :preview-src-list="effectView.items"
-            fit="cover"
-            class="fx-item"
+    <!-- 视频播放弹窗 -->
+    <el-dialog v-model="showVideoPreview" title="视频预览" width="860px" top="6vh" @closed="previewVideoUrl = ''">
+      <video
+        v-if="previewVideoUrl"
+        :src="previewVideoUrl"
+        controls
+        autoplay
+        playsinline
+        style="width: 100%; max-height: 68vh; background: #000; border-radius: 10px; display: block;"
+      ></video>
+    </el-dialog>
+
+    <!-- 短剧模板详情：左媒体 + 右作品介绍与选集 -->
+    <el-dialog v-model="showDramaTplDetail" :title="dramaTplDetail?.title || '短剧模板'" width="1040px" top="5vh" class="dtpl-dialog">
+      <div v-if="dramaTplDetail" class="dtpl-body">
+        <div class="dtpl-media">
+          <video v-if="tplMediaVideo(dramaTplDetail)" :src="tplMediaVideo(dramaTplDetail)" controls playsinline></video>
+          <img v-else-if="tplMediaImage(dramaTplDetail)" :src="tplMediaImage(dramaTplDetail)" alt="" />
+          <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
+        </div>
+        <div class="dtpl-side">
+          <h3 class="dtpl-title">{{ dramaTplDetail.title }}</h3>
+          <p v-if="dramaTplDetail.author" class="dtpl-author">{{ dramaTplDetail.author }}</p>
+          <div class="dtpl-sec-title">作品介绍</div>
+          <p class="dtpl-intro">{{ dramaTplDetail.intro || '暂无介绍' }}</p>
+          <div class="dtpl-sec-title">
+            选集
+            <span class="dtpl-ep-count">{{ (dramaTplDetail.episodes || []).length }} 条</span>
+          </div>
+          <div class="dtpl-eps">
+            <div v-for="(ep, i) in dramaTplDetail.episodes" :key="i" class="dtpl-ep">
+              <div class="dtpl-ep-cover">
+                <video v-if="ep.video_url" :src="ep.video_url" muted preload="metadata"></video>
+                <img v-else-if="ep.cover_url" :src="ep.cover_url" alt="" />
+                <div v-else class="tpl-cover-fallback"><el-icon><VideoPlay /></el-icon></div>
+                <span class="dtpl-ep-no">第 {{ i + 1 }} 条</span>
+              </div>
+              <div class="dtpl-ep-meta">
+                <span class="dtpl-ep-title">{{ ep.title || '未命名' }}</span>
+                <span v-if="ep.duration" class="dtpl-ep-dur">{{ fmtDuration(ep.duration) }}</span>
+              </div>
+            </div>
+            <div v-if="!(dramaTplDetail.episodes || []).length" class="tpl-empty" style="padding: 16px 0;">暂无选集</div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="showDramaTplDetail = false">关闭</el-button>
+        <el-button type="primary" @click="applyDramaTemplate(dramaTplDetail)">制作同款</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 创意短片模板详情 -->
+    <el-dialog v-model="showSvTplDetail" :title="svTplDetail?.title || '短片模板'" width="900px" top="8vh" class="dtpl-dialog">
+      <div v-if="svTplDetail" class="dtpl-body">
+        <div class="dtpl-media">
+          <video v-if="tplMediaVideo(svTplDetail)" :src="tplMediaVideo(svTplDetail)" controls playsinline></video>
+          <img v-else-if="tplMediaImage(svTplDetail)" :src="tplMediaImage(svTplDetail)" alt="" />
+          <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
+        </div>
+        <div class="dtpl-side">
+          <h3 class="dtpl-title">{{ svTplDetail.title }}</h3>
+          <div class="dtpl-rows">
+            <div class="dtpl-row"><span class="dtpl-k">内容类型</span><span>{{ svKindLabel(svTplDetail.category) }}</span></div>
+            <div v-if="svTplDetail.duration" class="dtpl-row"><span class="dtpl-k">目标时长</span><span>{{ svTplDetail.duration }} 秒</span></div>
+            <div v-if="svTplDetail.aspect_ratio" class="dtpl-row"><span class="dtpl-k">画幅</span><span>{{ svTplDetail.aspect_ratio }}</span></div>
+            <div class="dtpl-row dtpl-row-top">
+              <span class="dtpl-k">短片梗概</span>
+              <span class="dtpl-pre">{{ svTplDetail.prompt_text || '暂无' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="showSvTplDetail = false">关闭</el-button>
+        <el-button type="primary" @click="applySvTemplate(svTplDetail)">制作同款</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新建创意短片（单集成片） -->
+    <el-dialog
+      v-model="showShortNewDialog"
+      title="新建创意短片"
+      width="520px"
+      :close-on-click-modal="false"
+      @closed="resetShortNewForm"
+    >
+      <el-form :model="shortNewForm" label-width="80px" label-position="top">
+        <el-form-item label="标题" required>
+          <el-input v-model="shortNewForm.title" placeholder="例如：小吃街探店 45 秒" maxlength="100" show-word-limit />
+        </el-form-item>
+        <el-form-item label="短片梗概">
+          <el-input
+            v-model="shortNewForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="一句话说明这条短片要拍什么：钩子、场景、卖点、CTA（选填，制作页可再细化）"
           />
+        </el-form-item>
+        <el-form-item label="内容类型">
+          <el-select v-model="shortNewForm.style_preset" style="width: 100%">
+            <el-option v-for="k in shortVideoKinds" :key="k.value" :label="k.label + '（' + k.desc + '）'" :value="k.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="视觉风格">
+          <el-select v-model="shortNewForm.visual_style" style="width: 100%">
+            <el-option-group v-for="g in generationStyleOptions" :key="g.label" :label="g.label">
+              <el-option v-for="o in g.options" :key="o.value" :label="o.label" :value="o.value" />
+            </el-option-group>
+          </el-select>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #71717a;">真人实拍选「写实」，卡通选「动漫/卡通」分组，决定全片画面一致性</p>
+        </el-form-item>
+        <el-form-item label="目标时长">
+          <el-select v-model="shortNewForm.target_duration" style="width: 100%">
+            <el-option label="15 秒" :value="15" />
+            <el-option label="30 秒" :value="30" />
+            <el-option label="45 秒" :value="45" />
+            <el-option label="60 秒" :value="60" />
+            <el-option label="90 秒" :value="90" />
+          </el-select>
+        </el-form-item>
+        <p style="margin: 0; font-size: 12px; color: #71717a;">创意短片固定竖屏 9:16，一个项目可制作多条成片，创建后进入制作页</p>
+      </el-form>
+      <template #footer>
+        <el-button @click="showShortNewDialog = false">取消</el-button>
+        <el-button type="primary" :loading="shortNewSaving" :disabled="!shortNewForm.title?.trim()" @click="submitShortNew">
+          创建并进入
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 模板详情弹窗：左媒体预览 + 右提示词/参数 -->
+    <el-dialog v-model="tplDetailOpen" title="制作同款" width="960px" top="6vh" class="tpld-dialog">
+      <div class="tpld-body" v-if="tplDetail.t">
+        <div class="tpld-media">
+          <video
+            v-if="tplDetail.isVideo && tplDetail.url"
+            :src="tplDetail.url"
+            controls
+            preload="metadata"
+            class="tpld-video"
+          ></video>
+          <el-image
+            v-else-if="tplDetail.url"
+            :src="tplDetail.url"
+            :preview-src-list="tplDetail.gallery"
+            :initial-index="0"
+            fit="contain"
+            class="tpld-img"
+          />
+          <div v-else class="tpld-empty">暂无展示素材</div>
+        </div>
+        <div class="tpld-side">
+          <h2 class="tpld-title">{{ tplDetail.t.title }}</h2>
+          <div class="tpld-prompt">{{ tplDetail.t.prompt_text || '（无提示词）' }}</div>
+          <div class="tpld-foot">
+            <div class="tpld-params">
+              自动 · {{ tplDetail.t.aspect_ratio || (tplDetail.isVideo ? '16:9' : '1:1') }}
+              <template v-if="tplDetail.isVideo"> · {{ tplDetail.t.duration || 5 }}秒</template>
+            </div>
+            <el-button type="primary" round class="tpld-make" @click="applyTemplate(tplDetail.t)">制作同款</el-button>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 白模工作台整页嵌入层（fixed 定位覆盖右侧内容区，不依赖布局链；顶部从平台顶栏下缘开始，避免遮挡两侧功能条） -->
+    <div
+      v-if="mainView === 'v2b'"
+      :style="{ position: 'fixed', top: v2bTop + 'px', left: '216px', right: '0', bottom: '0', zIndex: 90, background: '#fff' }"
+    >
+      <iframe
+        v-if="v2bFrameSrc"
+        :src="v2bFrameSrc"
+        title="白模工作台"
+        referrerpolicy="no-referrer"
+        style="width: 100%; height: 100%; border: none; background: #fff; display: block;"
+        @load="onV2bFrameLoad"
+      ></iframe>
+      <div
+        v-if="!v2bFrameLoaded || v2bFrameError"
+        style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #f8fafc; color: #64748b; font-size: 14px; z-index: 10; padding: 20px; text-align: center;"
+      >
+        <template v-if="v2bFrameError">
+          <div style="color: #dc2626; font-weight: 600;">白模工作台页面内部报错：</div>
+          <div style="max-width: 90%; word-break: break-all; font-family: monospace; font-size: 12px; color: #334155; background: #f1f5f9; padding: 10px; border-radius: 8px;">{{ v2bFrameError }}</div>
+          <div style="font-size: 12px;">把上面的错误信息发给开发即可定位</div>
         </template>
         <template v-else>
-          <div v-for="(u, i) in effectView.items" :key="i" class="fx-item fx-video">
-            <video :src="u" controls preload="metadata"></video>
-          </div>
+          白模工作台加载中…
+          <div v-if="v2bLastReq" style="font-family: monospace; font-size: 12px; color: #475569;">最近请求：{{ v2bLastReq }}</div>
         </template>
       </div>
+    </div>
+
+    <!-- 素材详情弹窗 -->
+    <el-dialog v-model="showResDetail" :title="resDetail?.name || '素材详情'" width="760px" class="resd-dialog">
+      <div v-if="resDetail" class="resd-body">
+        <div
+          class="resd-cover"
+          @click="resDetail.image_url || resDetail.local_path ? openImagePreview(assetImageUrl(resDetail)) : null"
+        >
+          <img v-if="resDetail.image_url || resDetail.local_path" :src="assetImageUrl(resDetail)" alt="" />
+          <div v-else class="rcard-fallback" style="height: 100%;"><el-icon><PictureFilled /></el-icon></div>
+        </div>
+        <div class="resd-info">
+          <h3 class="resd-name">{{ resDetail.name || '未命名' }}</h3>
+          <div class="resd-rows">
+            <div v-if="resDetail.category" class="resd-row">
+              <span class="resd-k">分类</span><span>{{ resDetail.category }}</span>
+            </div>
+            <div v-if="resDetail.tags" class="resd-row">
+              <span class="resd-k">标签</span>
+              <span class="resd-tags">
+                <span v-for="tg in resDetailTagList" :key="tg" class="resd-tag">{{ tg }}</span>
+              </span>
+            </div>
+            <div class="resd-row resd-row-top">
+              <span class="resd-k">描述</span>
+              <span class="resd-desc-full">{{ resDetail.description || '暂无描述' }}</span>
+            </div>
+            <div v-if="resDetail.created_at" class="resd-row">
+              <span class="resd-k">创建时间</span><span>{{ formatDate(resDetail.created_at) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button type="danger" plain style="float: left;" @click="onResDetailDelete">删除</el-button>
+        <el-button @click="showResDetail = false">关闭</el-button>
+        <el-button type="primary" @click="onResDetailEdit">编辑</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 白模工作台会话重建弹窗 -->
+    <el-dialog v-model="v2bLoginDialog" title="登录白模工作台" width="380px">
+      <p class="v2b-login-hint">
+        认证中心会话已过期，输入账号密码重新建立（12 小时内免登录，不影响当前平台登录状态）
+      </p>
+      <el-form label-width="80px" @submit.prevent>
+        <el-form-item v-if="user && user.org_code" label="企业编码">
+          <el-input v-model="v2bLoginForm.org_code" placeholder="企业编码" />
+        </el-form-item>
+        <el-form-item label="账号">
+          <el-input v-model="v2bLoginForm.username" placeholder="认证中心账号" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input
+            v-model="v2bLoginForm.password"
+            type="password"
+            show-password
+            placeholder="认证中心密码"
+            @keydown.enter="onV2bLogin"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="v2bLoginDialog = false">取消</el-button>
+        <el-button type="primary" :loading="v2bLoginBusy" @click="onV2bLogin">登录并打开</el-button>
+      </template>
     </el-dialog>
 
     <!-- 图片生成进度/结果弹窗 -->
@@ -595,9 +1141,9 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files, Film, HomeFilled, VideoPlay, Loading } from '@element-plus/icons-vue'
+import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files, Film, HomeFilled, VideoPlay, Loading, Mic, Monitor, Search, ArrowUp } from '@element-plus/icons-vue'
 import ShortFilmGrid from '@/components/ShortFilmGrid.vue'
 import { useTheme } from '@/composables/useTheme'
 import { dramaAPI } from '@/api/drama'
@@ -610,11 +1156,16 @@ import { aiAPI } from '@/api/ai'
 import { imagesAPI } from '@/api/images'
 import { taskAPI } from '@/api/task'
 import { shortFilmAPI } from '@/api/shortFilm'
+import { videosAPI } from '@/api/videos'
 import { templateAPI } from '@/api/template'
-import { getUser, clearAuth } from '@/utils/auth'
+import { shortVideoKinds, SHORT_VIDEO_DEFAULT_ASPECT, getShortVideoKind } from '@/constants/shortVideoPresets'
+import { generationStyleOptions } from '@/constants/styleOptions'
+import { authAPI } from '@/api/auth'
+import { getUser, clearAuth, getToken } from '@/utils/auth'
 import { getStyleLabel } from '@/constants/styleOptions'
 
 const router = useRouter()
+const route = useRoute()
 const { isDark, toggle: toggleTheme } = useTheme()
 
 // 库编辑图片 – 文件输入 refs
@@ -695,6 +1246,42 @@ function assetImageUrl(item) {
   if (localPath) return '/static/' + localPath.replace(/^\//, '')
   return item.image_url || ''
 }
+
+// ===== 我的视频（项目页：首页视频创作的生成记录） =====
+const myVideos = ref([])
+const myVideosLoading = ref(false)
+const previewVideoUrl = ref('')
+const showVideoPreview = ref(false)
+function videoMediaUrl(v) {
+  if (!v) return ''
+  const lp = v.local_path && String(v.local_path).trim()
+  if (lp) return '/static/' + lp.replace(/^\//, '')
+  return v.video_url || ''
+}
+function openVideoPreview(v) {
+  const url = videoMediaUrl(v)
+  if (!url) return
+  previewVideoUrl.value = url
+  showVideoPreview.value = true
+}
+async function loadMyVideos() {
+  myVideosLoading.value = true
+  try {
+    const res = await videosAPI.list({ page: 1, page_size: 24 })
+    myVideos.value = (res?.items ?? []).filter((x) => x.video_url || x.local_path)
+  } catch { myVideos.value = [] } finally { myVideosLoading.value = false }
+}
+
+// ===== 我的图片（项目页：用户生成的图片列表） =====
+const myImages = ref([])
+const myImagesLoading = ref(false)
+async function loadMyImages() {
+  myImagesLoading.value = true
+  try {
+    const res = await imagesAPI.list({ page: 1, page_size: 24 })
+    myImages.value = (res?.items ?? []).filter((x) => x.image_url || x.local_path)
+  } catch { myImages.value = [] } finally { myImagesLoading.value = false }
+}
 function openImagePreview(url) {
   if (url) previewImageUrl.value = url
 }
@@ -739,6 +1326,7 @@ async function submitEditCharLibrary() {
     ElMessage.success('已保存')
     showEditCharLibrary.value = false
     loadCharLibraryList()
+    loadResList()
   } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editCharLibrarySaving.value = false }
 }
 async function onDeleteCharLibrary(item) {
@@ -758,6 +1346,77 @@ const showEditSceneLibrary = ref(false)
 const editSceneLibraryForm = ref(null)
 const editSceneLibrarySaving = ref(false)
 let sceneLibraryKeywordTimer = null
+
+// ===== 资源中心（角色/场景/道具标签页浏览） =====
+const resTab = ref('character')
+const resList = ref([])
+const resLoading = ref(false)
+const resPage = ref(1)
+const resPageSize = ref(12)
+const resTotal = ref(0)
+const resKeyword = ref('')
+const showResDetail = ref(false)
+const resDetail = ref(null)
+const resTabLabel = computed(() => ({ character: '角色', scene: '场景', prop: '道具' }[resTab.value] || '素材'))
+const resDetailTagList = computed(() =>
+  String(resDetail.value?.tags || '').split(/[,，、\s]+/).filter(Boolean)
+)
+const resApiByTab = { character: characterLibraryAPI, scene: sceneLibraryAPI, prop: propLibraryAPI }
+function switchResTab(t) {
+  if (resTab.value === t) return
+  resTab.value = t
+  resPage.value = 1
+  loadResList()
+}
+async function loadResList() {
+  resLoading.value = true
+  try {
+    const res = await resApiByTab[resTab.value].list({
+      page: resPage.value,
+      page_size: resPageSize.value,
+      keyword: resKeyword.value || undefined,
+      global: 1,
+    })
+    resList.value = res?.items ?? []
+    const p = res?.pagination ?? {}
+    resTotal.value = p.total ?? 0
+    if (p.page != null) resPage.value = p.page
+    if (p.page_size != null) resPageSize.value = p.page_size
+  } catch { resList.value = [] } finally { resLoading.value = false }
+}
+function doResSearch() {
+  resPage.value = 1
+  loadResList()
+}
+function openResDetail(item) {
+  resDetail.value = item
+  showResDetail.value = true
+}
+function onResDetailEdit() {
+  const it = resDetail.value
+  if (!it) return
+  showResDetail.value = false
+  if (resTab.value === 'character') openEditCharLibrary(it)
+  else if (resTab.value === 'scene') openEditSceneLibrary(it)
+  else openEditPropLibrary(it)
+}
+async function onResDetailDelete() {
+  const it = resDetail.value
+  if (!it) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除${resTabLabel.value}「${it.name || '未命名'}」吗？删除后不可恢复`,
+      '删除确认',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch { return }
+  try {
+    await resApiByTab[resTab.value].remove(it.id)
+    ElMessage.success('已删除')
+    showResDetail.value = false
+    loadResList()
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
+}
 
 async function loadSceneLibraryList() {
   sceneLibraryLoading.value = true
@@ -786,6 +1445,7 @@ async function submitEditSceneLibrary() {
     ElMessage.success('已保存')
     showEditSceneLibrary.value = false
     loadSceneLibraryList()
+    loadResList()
   } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editSceneLibrarySaving.value = false }
 }
 async function onDeleteSceneLibrary(item) {
@@ -834,6 +1494,7 @@ async function submitEditPropLibrary() {
     ElMessage.success('已保存')
     showEditPropLibrary.value = false
     loadPropLibraryList()
+    loadResList()
   } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editPropLibrarySaving.value = false }
 }
 async function onDeletePropLibrary(item) {
@@ -842,7 +1503,13 @@ async function onDeletePropLibrary(item) {
 }
 
 const showNewDialog = ref(false)
-const newForm = ref({ title: '', description: '', aspect_ratio: '16:9' })
+const newForm = ref({
+  kind: 'drama',
+  title: '',
+  description: '',
+  aspect_ratio: '16:9',
+  style: 'realistic',
+})
 const newSaving = ref(false)
 const exportingId = ref(null)
 const importing = ref(false)
@@ -922,7 +1589,13 @@ function goNewProject() {
 }
 
 function resetNewForm() {
-  newForm.value = { title: '', description: '', aspect_ratio: '16:9' }
+  newForm.value = {
+    kind: 'drama',
+    title: '',
+    description: '',
+    aspect_ratio: '16:9',
+    style: 'realistic',
+  }
 }
 
 async function submitNew() {
@@ -930,7 +1603,13 @@ async function submitNew() {
   if (!title) return
   newSaving.value = true
   try {
-    const drama = await dramaAPI.create({ title, description: newForm.value.description?.trim() || undefined, metadata: { aspect_ratio: newForm.value.aspect_ratio || '16:9' } })
+    const drama = await dramaAPI.create({
+      title,
+      description: newForm.value.description?.trim() || undefined,
+      kind: 'drama',
+      style: newForm.value.style || 'realistic',
+      metadata: { aspect_ratio: newForm.value.aspect_ratio || '16:9' },
+    })
     showNewDialog.value = false
     ElMessage.success('项目已创建')
     loadList()
@@ -939,6 +1618,155 @@ async function submitNew() {
     ElMessage.error(e.message || '创建失败')
   } finally {
     newSaving.value = false
+  }
+}
+
+// ===== 创意短片：菜单下的「快速开始」新建（kind=short_video，单集成片） =====
+const showShortNewDialog = ref(false)
+const shortNewSaving = ref(false)
+const shortNewForm = ref({
+  title: '',
+  description: '',
+  style_preset: 'shop_visit',
+  visual_style: 'realistic',
+  target_duration: 45,
+})
+const shortVideoDramas = computed(() => dramas.value.filter((d) => d.kind === 'short_video'))
+const dramaOnlyProjects = computed(() => dramas.value.filter((d) => d.kind !== 'short_video'))
+
+// ===== 工作台行业模板（短剧 / 创意短片） =====
+const dramaTemplates = computed(() => templates.value.filter((t) => t.type === 'drama'))
+const dramaTplFilter = ref('featured')
+const showAllDramaTemplates = ref(false)
+const dramaTplCats = computed(() => [...new Set(dramaTemplates.value.map((t) => t.category).filter(Boolean))])
+const filteredDramaTemplates = computed(() => {
+  if (dramaTplFilter.value === 'featured') return dramaTemplates.value.filter((t) => Number(t.sort_order) > 0)
+  if (dramaTplFilter.value === 'all') return dramaTemplates.value
+  return dramaTemplates.value.filter((t) => t.category === dramaTplFilter.value)
+})
+const visibleDramaTemplates = computed(() =>
+  showAllDramaTemplates.value ? filteredDramaTemplates.value : filteredDramaTemplates.value.slice(0, 8)
+)
+
+const shortVideoTemplates = computed(() => templates.value.filter((t) => t.type === 'short_video'))
+const svTplFilter = ref('featured')
+const showAllSvTemplates = ref(false)
+const svTplCats = computed(() => [...new Set(shortVideoTemplates.value.map((t) => t.category).filter(Boolean))])
+const filteredSvTemplates = computed(() => {
+  if (svTplFilter.value === 'featured') return shortVideoTemplates.value.filter((t) => Number(t.sort_order) > 0)
+  if (svTplFilter.value === 'all') return shortVideoTemplates.value
+  return shortVideoTemplates.value.filter((t) => t.category === svTplFilter.value)
+})
+const visibleSvTemplates = computed(() =>
+  showAllSvTemplates.value ? filteredSvTemplates.value : filteredSvTemplates.value.slice(0, 8)
+)
+function svKindLabel(v) {
+  const k = getShortVideoKind(v)
+  return k ? k.label : (v || '短片')
+}
+
+/** 模板媒体：display → 效果产物 → 选集 */
+function tplMediaVideo(t) {
+  if (!t) return ''
+  if (t.display_video) return t.display_video
+  if (Array.isArray(t.effect_videos) && t.effect_videos.length) return t.effect_videos[0]
+  const ep = (t.episodes || []).find((e) => e && e.video_url)
+  return ep ? ep.video_url : ''
+}
+function tplMediaImage(t) {
+  if (!t) return ''
+  if (t.display_image) return t.display_image
+  if (Array.isArray(t.effect_images) && t.effect_images.length) return t.effect_images[0]
+  const ep = (t.episodes || []).find((e) => e && e.cover_url)
+  return ep ? ep.cover_url : ''
+}
+function fmtDuration(sec) {
+  const s = Math.max(0, Number(sec) || 0)
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  return m + ':' + (r < 10 ? '0' + r : String(r))
+}
+
+// 详情弹窗
+const showDramaTplDetail = ref(false)
+const dramaTplDetail = ref(null)
+function openDramaTplDetail(t) {
+  dramaTplDetail.value = t
+  showDramaTplDetail.value = true
+}
+const showSvTplDetail = ref(false)
+const svTplDetail = ref(null)
+function openSvTplDetail(t) {
+  svTplDetail.value = t
+  showSvTplDetail.value = true
+}
+
+/** 短剧模板制作同款：按模板创建项目（基本信息预填），进入制作页 */
+async function applyDramaTemplate(t) {
+  if (!t) return
+  try {
+    const drama = await dramaAPI.create({
+      title: t.title || '短剧模板项目',
+      description: t.prompt_text || t.intro || undefined,
+      kind: 'drama',
+      metadata: { aspect_ratio: t.aspect_ratio || '9:16' },
+    })
+    ElMessage.success('已按模板创建项目')
+    showDramaTplDetail.value = false
+    loadList()
+    router.push('/film/' + drama.id)
+  } catch (e) {
+    ElMessage.error(e.message || '创建失败')
+  }
+}
+
+/** 短片模板制作同款：打开新建短片弹窗并预填 */
+function applySvTemplate(t) {
+  if (!t) return
+  showSvTplDetail.value = false
+  shortNewForm.value = {
+    title: t.title || '',
+    description: t.prompt_text || t.intro || '',
+    style_preset: t.category || 'shop_visit',
+    visual_style: 'realistic',
+    target_duration: Number(t.duration) || 45,
+  }
+  showShortNewDialog.value = true
+}
+function openShortNewDialog() {
+  showShortNewDialog.value = true
+}
+function resetShortNewForm() {
+  shortNewForm.value = {
+    title: '',
+    description: '',
+    style_preset: 'shop_visit',
+    visual_style: 'realistic',
+    target_duration: 45,
+  }
+}
+async function submitShortNew() {
+  const title = shortNewForm.value.title?.trim()
+  if (!title) return
+  shortNewSaving.value = true
+  try {
+    const drama = await dramaAPI.create({
+      title,
+      description: shortNewForm.value.description?.trim() || undefined,
+      kind: 'short_video',
+      style_preset: shortNewForm.value.style_preset,
+      visual_style: shortNewForm.value.visual_style,
+      target_duration: Number(shortNewForm.value.target_duration),
+      metadata: { aspect_ratio: SHORT_VIDEO_DEFAULT_ASPECT },
+    })
+    showShortNewDialog.value = false
+    ElMessage.success('创意短片已创建')
+    loadList()
+    router.push('/film/' + drama.id)
+  } catch (e) {
+    ElMessage.error(e.message || '创建失败')
+  } finally {
+    shortNewSaving.value = false
   }
 }
 
@@ -1039,6 +1867,12 @@ async function onDelete(d) {
 const heroPrompt = ref('')
 const heroFiles = ref([])
 const heroFilePreviews = ref([])
+const heroVideoFiles = ref([])
+const heroVideoPreviews = ref([])
+const heroAudioFiles = ref([])
+const heroAudioNames = ref([])
+const heroRefVideos = ref([])
+const heroRefAudios = ref([])
 const heroDuration = ref(5)
 const heroRatio = ref('16:9')
 const creatingShortFilm = ref(false)
@@ -1048,14 +1882,109 @@ const shortFilmsLoading = ref(false)
 const sideNav = [
   { key: 'home', label: '首页', icon: HomeFilled },
   { key: 'shorts', label: '创意短片', icon: Film },
-  { key: 'dramas', label: '短剧', icon: VideoPlay },
-  { key: 'resources', label: '资源', icon: Files },
-  { key: 'projects', label: '项目', icon: FolderOpened },
+  { key: 'dramas', label: '短剧工作台', icon: VideoPlay },
+  { key: 'v2b', label: '白模工作台', icon: Monitor },
+  { key: 'resources', label: '我的资源', icon: Files },
+  { key: 'projects', label: '我的项目', icon: FolderOpened },
 ]
-const viewTitle = computed(() => ({ home: '首页', shorts: '创意短片', dramas: '短剧', resources: '资源', projects: '项目' }[mainView.value] || '首页'))
-function switchView(key) {
+const viewTitle = computed(() => ({ home: '首页', shorts: '创意短片', dramas: '短剧工作台', v2b: '白模工作台', resources: '我的资源', projects: '我的项目' }[mainView.value] || '首页'))
+// ===== 白模工作台（hai-v2b 认证中心，同源代理整页嵌入内容区） =====
+const v2bFrameSrc = ref('')
+const v2bFrameLoaded = ref(false)
+const v2bFrameError = ref('')
+const v2bLastReq = ref('')
+const v2bTop = ref(0)
+const v2bLoginDialog = ref(false)
+const v2bLoginBusy = ref(false)
+const v2bLoginForm = ref({
+  org_code: getUser()?.org_code || '',
+  username: getUser()?.username || '',
+  password: '',
+})
+function setV2bCookie() {
+  const tk = getToken()
+  // iframe 子资源（script/css）无法带 Authorization/查询参数，登录态经 lmd_token Cookie 传递
+  // （Cookie 按 host 共享、不分端口，独立端口代理 :5678 同样可用）
+  document.cookie = 'lmd_token=' + encodeURIComponent(tk)
+  return tk
+}
+let v2bEmbedBase = ''
+async function switchView(key) {
+  if (key === 'v2b') {
+    setV2bCookie()
+    // 嵌入层顶边 = 平台顶栏的下缘（不遮挡顶栏功能，也不遮 v2b 自己的顶栏）
+    const tb = document.querySelector('.topbar')
+    v2bTop.value = tb ? Math.ceil(tb.getBoundingClientRect().bottom) : 0
+    let ready = false
+    try { ready = !!(await authAPI.v2bSessionStatus())?.ready } catch (_) {}
+    if (!ready) {
+      // 无认证中心会话：弹窗输入账号密码，静默重建会话（不改平台登录态）
+      v2bLoginForm.value.password = ''
+      v2bLoginDialog.value = true
+      return
+    }
+    let embedReady = true
+    try {
+      const info = await authAPI.v2bEmbedUrl()
+      if (info?.url) v2bEmbedBase = info.url
+      if (info && info.ready === false) embedReady = false
+    } catch (_) {}
+    const base = v2bEmbedBase || (location.protocol + '//' + location.hostname + ':5678')
+    if (!embedReady) {
+      ElMessage.error('白模工作台代理未就绪（端口 ' + (base.split(':').pop() || '5678') + '），请稍后重试或重启后端服务')
+      return
+    }
+    // 时间戳防缓存：token 相同的 URL 可能命中浏览器磁盘缓存的旧响应，必须每次绕过
+    v2bFrameSrc.value = base + '/?token=' + encodeURIComponent(getToken()) + '&t=' + Date.now()
+    v2bFrameLoaded.value = false
+    v2bFrameError.value = ''
+    mainView.value = 'v2b'
+    return
+  }
   mainView.value = key
   if (key === 'home' || key === 'shorts' || key === 'projects') loadShortFilms(true)
+  if (key === 'projects') { loadMyImages(); loadMyVideos() }
+  if (key === 'resources') loadResList()
+}
+function onV2bFrameLoad() {
+  console.log('[白模工作台] iframe 加载完成:', v2bFrameSrc.value)
+  v2bFrameLoaded.value = true
+}
+/** 接收代理注入补丁转发的 iframe 内部错误与请求流转（诊断嵌入白屏） */
+function onV2bFrameMessage(e) {
+  if (e.data && e.data.__v2bErr) {
+    v2bFrameError.value = e.data.__v2bErr
+    console.warn('[白模工作台][iframe 内部错误]', e.data.__v2bErr)
+  } else if (e.data && e.data.__v2bReq) {
+    console.warn('[白模工作台][iframe 请求]', e.data.__v2bReq)
+    v2bLastReq.value = e.data.__v2bReq
+  }
+}
+onMounted(() => window.addEventListener('message', onV2bFrameMessage))
+function openV2bInNewTab() {
+  if (v2bFrameSrc.value) window.open(v2bFrameSrc.value, '_blank', 'noopener')
+}
+async function onV2bLogin() {
+  if (v2bLoginBusy.value) return
+  if (!v2bLoginForm.value.username.trim() || !v2bLoginForm.value.password) {
+    ElMessage.warning('请填写账号和密码')
+    return
+  }
+  v2bLoginBusy.value = true
+  try {
+    await authAPI.v2bLogin({
+      org_code: v2bLoginForm.value.org_code.trim(),
+      username: v2bLoginForm.value.username.trim(),
+      password: v2bLoginForm.value.password,
+    })
+    v2bLoginDialog.value = false
+    await switchView('v2b')
+    ElMessage.success('白模工作台已就绪')
+  } catch (_) {
+    /* 拦截器已提示 */
+  } finally {
+    v2bLoginBusy.value = false
+  }
 }
 const heroChips = {
   image: [
@@ -1088,17 +2017,22 @@ const heroBusy = computed(() => (heroMode.value === 'image' ? imageGenBusy.value
 // ===== 推荐模板 =====
 const templates = ref([])
 const templatesLoading = ref(false)
-const templateFilter = ref('all')
+const templateFilter = ref('featured')
+const showAllTemplates = ref(false)
 const templateCats = computed(() => {
   const t = heroMode.value === 'image' ? 'image' : 'video'
   return [...new Set(templates.value.filter((x) => x.type === t).map((x) => x.category).filter(Boolean))]
 })
-const visibleTemplates = computed(() => {
+const filteredTemplates = computed(() => {
   const t = heroMode.value === 'image' ? 'image' : 'video'
-  return templates.value.filter(
-    (x) => x.type === t && (templateFilter.value === 'all' || x.category === templateFilter.value)
-  )
+  const byType = templates.value.filter((x) => x.type === t)
+  if (templateFilter.value === 'featured') return byType.filter((x) => Number(x.sort_order) > 0)
+  if (templateFilter.value === 'all') return byType
+  return byType.filter((x) => x.category === templateFilter.value)
 })
+const visibleTemplates = computed(() =>
+  showAllTemplates.value ? filteredTemplates.value : filteredTemplates.value.slice(0, 8)
+)
 
 async function loadTemplates(silent = false) {
   if (!silent) templatesLoading.value = true
@@ -1114,36 +2048,67 @@ function switchHeroMode(m) {
   heroMode.value = m
   heroPrompt.value = ''
   heroRefUrls.value = []
-  templateFilter.value = 'all'
-  heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
-  heroFiles.value = []
-  heroFilePreviews.value = []
+  heroRefVideos.value = []
+  heroRefAudios.value = []
+  templateFilter.value = 'featured'
+  showAllTemplates.value = false
+  clearHeroUploads()
+  heroRefNotes.value = ''
   loadTemplates(true)
 }
 
-/** 制作同款：把模板提示词（文本 + 图片等）填充到输入框 */
+/** 模板详情弹窗（点击卡片打开） */
+const tplDetailOpen = ref(false)
+const tplDetailT = ref(null)
+const tplDetail = computed(() => {
+  const t = tplDetailT.value
+  if (!t) return { open: false, t: null, isVideo: false, url: '', gallery: [] }
+  const isVideo = t.type === 'video'
+  const effects = isVideo ? (t.effect_videos || []) : (t.effect_images || [])
+  let url = effects[0] || ''
+  if (!url) url = isVideo ? (t.display_video || '') : (t.display_image || '')
+  const gallery = isVideo ? [] : (effects.length ? effects : (t.display_image ? [t.display_image] : []))
+  return { open: tplDetailOpen.value, t, isVideo, url, gallery }
+})
+function openTemplateDialog(t) {
+  tplDetailT.value = t
+  tplDetailOpen.value = true
+}
+
+/** 制作同款：把模板提示词（文本 + 图片等）与参数填充到输入框 */
 function applyTemplate(t) {
   heroMode.value = t.type
   heroPrompt.value = t.prompt_text || ''
   heroRefUrls.value = Array.isArray(t.prompt_images) ? t.prompt_images.filter(Boolean) : []
-  templateFilter.value = 'all'
-  heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
-  heroFiles.value = []
-  heroFilePreviews.value = []
+  heroRefVideos.value = t.type === 'video' ? (t.prompt_videos || []).filter(Boolean) : []
+  heroRefAudios.value = t.type === 'video' ? (t.prompt_audios || []).filter(Boolean) : []
+  clearHeroUploads()
+  if (t.type === 'video') {
+    heroDuration.value = Number(t.duration) || 5
+    heroRatio.value = t.aspect_ratio || '16:9'
+  } else {
+    heroImageRatio.value = t.aspect_ratio || '1:1'
+  }
+  tplDetailOpen.value = false
+  syncHeroRefNotes()
   ElMessage.success('已填充模板提示词，可继续编辑后生成')
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-function hasEffects(t) {
-  return Array.isArray(t.effect_images) && t.effect_images.length
-    ? true
-    : Array.isArray(t.effect_videos) && t.effect_videos.length > 0
+/** 模板封面 = 效果配置（图片模板取第一张效果图；视频模板取第一个效果视频，悬停自动播放），旧数据回退展示图 */
+function tplCover(t) {
+  if (t.type === 'image') {
+    const arr = t.effect_images || []
+    if (arr.length) return { url: arr[0], video: false }
+    return { url: t.display_image || '', video: false }
+  }
+  const arr = t.effect_videos || []
+  if (arr.length) return { url: arr[0], video: true }
+  if (t.display_video) return { url: t.display_video, video: true }
+  return { url: t.display_image || '', video: false }
 }
-const effectView = ref({ open: false, title: '', type: 'image', items: [] })
-function openEffects(t) {
-  const items = t.type === 'image' ? (t.effect_images || []) : (t.effect_videos || [])
-  effectView.value = { open: true, title: t.title, type: t.type, items }
-}
+function tplCoverUrl(t) { return tplCover(t).url }
+function tplCoverIsVideo(t) { return tplCover(t).video }
 
 function onHeroSubmit() {
   if (heroMode.value === 'image') onCreateImage()
@@ -1159,6 +2124,7 @@ async function onCreateImage() {
   imageGen.value = { status: 'pending', url: '', error: '' }
   try {
     const payload = { prompt, drama_id: null, aspect_ratio: heroImageRatio.value }
+    if (heroImageModel.value) payload.model = heroImageModel.value
     if (heroRefUrls.value.length) payload.reference_images = heroRefUrls.value
     const data = await imagesAPI.create(payload)
     const taskId = data?.task_id
@@ -1195,12 +2161,137 @@ function onHeroFilesChange(file) {
   if (heroFiles.value.length >= 9) { ElMessage.warning('参考图最多 9 张'); return }
   heroFiles.value.push(raw)
   heroFilePreviews.value.push(URL.createObjectURL(raw))
+  syncHeroRefNotes()
 }
 function removeHeroFile(i) {
   URL.revokeObjectURL(heroFilePreviews.value[i])
   heroFiles.value.splice(i, 1)
   heroFilePreviews.value.splice(i, 1)
+  syncHeroRefNotes()
 }
+function onHeroVideoChange(file) {
+  const raw = file?.raw
+  if (!raw) return
+  if (!String(raw.type || '').startsWith('video/')) { ElMessage.warning('只能上传视频文件'); return }
+  if (heroVideoFiles.value.length >= 3) { ElMessage.warning('参考视频最多 3 个'); return }
+  heroVideoFiles.value.push(raw)
+  heroVideoPreviews.value.push(URL.createObjectURL(raw))
+  syncHeroRefNotes()
+}
+function removeHeroVideo(i) {
+  URL.revokeObjectURL(heroVideoPreviews.value[i])
+  heroVideoFiles.value.splice(i, 1)
+  heroVideoPreviews.value.splice(i, 1)
+}
+function onHeroAudioChange(file) {
+  const raw = file?.raw
+  if (!raw) return
+  if (!String(raw.type || '').startsWith('audio/')) { ElMessage.warning('只能上传音频文件'); return }
+  if (heroAudioFiles.value.length >= 3) { ElMessage.warning('参考音频最多 3 个'); return }
+  heroAudioFiles.value.push(raw)
+  heroAudioNames.value.push(raw.name || '音频')
+  syncHeroRefNotes()
+}
+function removeHeroAudio(i) {
+  heroAudioFiles.value.splice(i, 1)
+  heroAudioNames.value.splice(i, 1)
+}
+function clearHeroUploads() {
+  heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
+  heroVideoPreviews.value.forEach((u) => URL.revokeObjectURL(u))
+  heroFiles.value = []
+  heroFilePreviews.value = []
+  heroVideoFiles.value = []
+  heroVideoPreviews.value = []
+  heroAudioFiles.value = []
+  heroAudioNames.value = []
+}
+
+// ===== 首页模型选择：读取 AI 配置中的图片 / 视频模型 =====
+const heroImageModel = ref('')
+const heroVideoModel = ref('')
+const heroModelConfigs = ref({ image: [], video: [] })
+function toConfigList(res) {
+  if (Array.isArray(res)) return res
+  return res?.items || res?.data || res?.list || []
+}
+const heroImageModelGroups = computed(() => {
+  const out = []
+  for (const cfg of heroModelConfigs.value.image || []) {
+    const models = Array.isArray(cfg.model) ? cfg.model : (cfg.model ? [cfg.model] : [])
+    if (models.length) out.push({ label: cfg.name || cfg.provider || '图片配置', models })
+  }
+  return out
+})
+const heroVideoModelGroups = computed(() => {
+  const out = []
+  for (const cfg of heroModelConfigs.value.video || []) {
+    const models = Array.isArray(cfg.model) ? cfg.model : (cfg.model ? [cfg.model] : [])
+    if (models.length) out.push({ label: cfg.name || cfg.provider || '视频配置', models })
+  }
+  return out
+})
+async function loadHeroModels() {
+  try {
+    const [img, vid] = await Promise.all([
+      aiAPI.list('image').catch(() => []),
+      aiAPI.list('video').catch(() => []),
+    ])
+    heroModelConfigs.value = { image: toConfigList(img), video: toConfigList(vid) }
+  } catch (_) {
+    heroModelConfigs.value = { image: [], video: [] }
+  }
+}
+
+// ===== 素材指代行：自动按上传顺序列出 <Picture N>/<Video N>/<Audio N>，用户填写每个素材的用途 =====
+const heroRefNotes = ref('')
+const hasHeroRefMaterials = computed(
+  () =>
+    heroFiles.value.length + heroRefUrls.value.length + heroVideoFiles.value.length +
+    heroRefVideos.value.length + heroAudioFiles.value.length + heroRefAudios.value.length > 0
+)
+function parseHeroRefNotesDraft() {
+  const map = new Map()
+  heroRefNotes.value.split('\n').forEach((line) => {
+    const m = line.match(/^\s*<(Picture|Video|Audio)\s*(\d+)>\s*[:：]?\s*(.*)$/)
+    if (m && m[3].trim()) map.set(m[1].toLowerCase() + m[2], m[3].trim())
+  })
+  return map
+}
+/** 重建指代行（尽量保留已填写的用途） */
+function syncHeroRefNotes() {
+  const saved = parseHeroRefNotesDraft()
+  const lines = []
+  heroFiles.value.forEach((_, i) => { const k = 'picture' + (i + 1); lines.push(`<Picture ${i + 1}>：` + (saved.get(k) || '')) })
+  heroRefUrls.value.forEach((_, i) => { const k = 'picture' + (heroFiles.value.length + i + 1); lines.push(`<Picture ${heroFiles.value.length + i + 1}>：` + (saved.get(k) || '')) })
+  heroVideoFiles.value.forEach((_, i) => { const k = 'video' + (i + 1); lines.push(`<Video ${i + 1}>：` + (saved.get(k) || '')) })
+  heroRefVideos.value.forEach((_, i) => { const k = 'video' + (heroVideoFiles.value.length + i + 1); lines.push(`<Video ${heroVideoFiles.value.length + i + 1}>：` + (saved.get(k) || '')) })
+  heroAudioFiles.value.forEach((_, i) => { const k = 'audio' + (i + 1); lines.push(`<Audio ${i + 1}>：` + (saved.get(k) || '')) })
+  heroRefAudios.value.forEach((_, i) => { const k = 'audio' + (heroAudioFiles.value.length + i + 1); lines.push(`<Audio ${heroAudioFiles.value.length + i + 1}>：` + (saved.get(k) || '')) })
+  heroRefNotes.value = lines.join('\n')
+}
+/** 解析指代行 → ref_meta（与后端 ref 数组顺序对齐） */
+function parseHeroRefMeta() {
+  const totalImages = heroFiles.value.length + heroRefUrls.value.length
+  const totalVideos = heroVideoFiles.value.length + heroRefVideos.value.length
+  const totalAudios = heroAudioFiles.value.length + heroRefAudios.value.length
+  const meta = { images: [], videos: [], audios: [] }
+  const ensure = (arr, idx) => { while (arr.length <= idx) arr.push({ note: '' }); return arr }
+  heroRefNotes.value.split('\n').forEach((line) => {
+    const m = line.match(/^\s*<(Picture|Video|Audio)\s*(\d+)>\s*[:：]?\s*(.+)$/)
+    if (!m) return
+    const kind = m[1].toLowerCase()
+    const idx = Number(m[2]) - 1
+    const note = m[3].trim()
+    if (!note) return
+    if (kind === 'picture' && idx >= 0 && idx < totalImages) { ensure(meta.images, idx); meta.images[idx] = { note } }
+    else if (kind === 'video' && idx >= 0 && idx < totalVideos) { ensure(meta.videos, idx); meta.videos[idx] = { note } }
+    else if (kind === 'audio' && idx >= 0 && idx < totalAudios) { ensure(meta.audios, idx); meta.audios[idx] = { note } }
+  })
+  return meta
+}
+function removeHeroRefVideo(i) { heroRefVideos.value.splice(i, 1); syncHeroRefNotes() }
+function removeHeroRefAudio(i) { heroRefAudios.value.splice(i, 1); syncHeroRefNotes() }
 function onHeroKeydown(e) {
   if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onCreateShortFilm() }
@@ -1215,8 +2306,17 @@ async function onCreateShortFilm() {
     fd.append('title', prompt.slice(0, 20))
     fd.append('duration', String(heroDuration.value))
     fd.append('aspect_ratio', heroRatio.value)
+    if (heroVideoModel.value) fd.append('model', heroVideoModel.value)
     if (heroRefUrls.value.length) fd.append('ref_urls', JSON.stringify(heroRefUrls.value))
+    if (heroRefVideos.value.length) fd.append('ref_video_urls', JSON.stringify(heroRefVideos.value))
+    if (heroRefAudios.value.length) fd.append('ref_audio_urls', JSON.stringify(heroRefAudios.value))
+    const refMeta = parseHeroRefMeta()
+    if (refMeta.images.some((m) => m.note) || refMeta.videos.some((m) => m.note) || refMeta.audios.some((m) => m.note)) {
+      fd.append('ref_meta', JSON.stringify(refMeta))
+    }
     for (const f of heroFiles.value) fd.append('files', f)
+    for (const f of heroVideoFiles.value) fd.append('videos', f)
+    for (const f of heroAudioFiles.value) fd.append('audios', f)
     const data = await shortFilmAPI.create(fd)
     ElMessage.success('短片项目已创建，生成任务已开始')
     heroPrompt.value = ''
@@ -1257,10 +2357,15 @@ function startShortFilmPolling() {
 }
 
 onMounted(async () => {
+  // 支持 ?view=xxx 直达指定视图（如短剧详情「返回列表」→ 短剧工作台）
+  const ALLOWED_VIEWS = ['home', 'shorts', 'dramas', 'resources', 'projects']
+  const initialView = String(route.query.view || '')
   loadList()
   loadExamples()
   loadShortFilms(true)
   loadTemplates(true)
+  loadHeroModels()
+  if (ALLOWED_VIEWS.includes(initialView)) switchView(initialView)
   startShortFilmPolling()
   try {
     const lock = await aiAPI.getVendorLock()
@@ -1269,9 +2374,14 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   if (shortFilmTimer) clearInterval(shortFilmTimer)
+  window.removeEventListener('message', onV2bFrameMessage)
 })
 </script>
 
+<style>
+/* 全局：滚动条槽位固定，防止页面高度变化时布局左右抖动 */
+html { scrollbar-gutter: stable; }
+</style>
 <style scoped>
 .film-list {
   min-height: 100vh;
@@ -1439,8 +2549,15 @@ html.light .btn-import {
 }
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  /* 固定一行 3 个（工作台与我的项目一致）；最多两行由外层 .grid-clip 截断 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
+}
+@media (max-width: 1200px) {
+  .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .project-grid { grid-template-columns: repeat(1, minmax(0, 1fr)); }
 }
 .project-card {
   position: relative;
@@ -1622,6 +2739,11 @@ html.light .btn-import {
   background: rgba(20, 184, 166, 0.12);
   color: #2dd4bf;
   border: 1px solid rgba(20, 184, 166, 0.28);
+}
+.badge-kind {
+  background: rgba(236, 72, 153, 0.12);
+  color: #f472b6;
+  border: 1px solid rgba(236, 72, 153, 0.3);
 }
 .badge-ratio {
   background: rgba(251, 146, 60, 0.1);
@@ -1851,6 +2973,44 @@ html.light .badge-status--draft {
   border: 1px solid rgba(99, 102, 241, 0.3);
 }
 .hero-preview-item img { width: 100%; height: 100%; object-fit: cover; }
+.hero-preview-item.video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-audios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 2px 0;
+}
+.hero-audio-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #4b5563;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+.hero-audio-del { cursor: pointer; color: #f87171; font-size: 12px; }
+.hero-ref-notes-wrap { width: 100%; padding: 10px 2px 0; }
+.hero-ref-notes-hint { margin: 0 0 8px; font-size: 12px; color: #64748b; }
+.hero-ref-notes {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.8;
+  font-family: inherit;
+  padding: 10px 12px;
+  outline: none;
+  resize: vertical;
+}
+.hero-ref-notes:focus { border-color: rgba(99, 102, 241, 0.55); }
+html.light .hero-ref-notes { background: rgba(100, 116, 139, 0.05); border-color: rgba(100, 116, 139, 0.25); color: #334155; }
+html.light .hero-ref-notes-hint { color: #64748b; }
 .hero-preview-remove {
   position: absolute;
   top: 2px;
@@ -1888,14 +3048,39 @@ html.light .badge-status--draft {
   --el-button-text-color: #a1a1aa;
 }
 .hero-select { width: 96px; }
+/* 生成按钮：圆形向上箭头（极简样式） */
 .hero-send {
-  --el-button-bg-color: #84cc16;
-  --el-button-border-color: #84cc16;
-  --el-button-text-color: #0c1210;
-  --el-button-hover-bg-color: #a3e635;
-  --el-button-hover-border-color: #a3e635;
-  font-weight: 700;
-  min-width: 110px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  --el-button-bg-color: #f1f2f4;
+  --el-button-border-color: rgba(15, 23, 42, 0.06);
+  --el-button-text-color: #374151;
+  --el-button-hover-bg-color: #e5e7eb;
+  --el-button-hover-border-color: rgba(15, 23, 42, 0.1);
+  --el-button-hover-text-color: #111827;
+  --el-button-active-bg-color: #d8dbe0;
+  --el-button-disabled-bg-color: #f3f4f6;
+  --el-button-disabled-border-color: rgba(15, 23, 42, 0.05);
+  --el-button-disabled-text-color: #9ca3af;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.hero-send:not(.is-disabled):hover { transform: translateY(-1px); }
+.hero-send-icon { font-size: 19px; font-weight: 700; }
+html.dark .hero-send {
+  --el-button-bg-color: rgba(255, 255, 255, 0.12);
+  --el-button-border-color: rgba(255, 255, 255, 0.16);
+  --el-button-text-color: #e5e7eb;
+  --el-button-hover-bg-color: rgba(255, 255, 255, 0.2);
+  --el-button-hover-text-color: #ffffff;
+  box-shadow: none;
 }
 .hero-chips {
   display: flex;
@@ -1917,8 +3102,8 @@ html.light .badge-status--draft {
 
 /* ===== 项目类型页签 ===== */
 .project-tabs {
-  max-width: min(1400px, 96vw);
-  margin: 0 auto 16px;
+  max-width: none;
+  margin: 0 0 16px;
   display: flex;
   gap: 6px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.15);
@@ -1943,7 +3128,7 @@ html.light .badge-status--draft {
 }
 
 /* ===== 短片项目卡片 ===== */
-.shortfilms-wrap { max-width: min(1400px, 96vw); margin: 0 auto; }
+.shortfilms-wrap { max-width: none; margin: 0; }
 .shortfilms-empty {
   text-align: center;
   color: #64748b;
@@ -2163,24 +3348,206 @@ html.light .user-chip { color: #475569; background: rgba(100, 116, 139, 0.06); b
   --el-button-text-color: #a1a1aa;
 }
 .main { padding: 22px 28px 60px; flex: 1; }
-.view { max-width: min(1400px, 96vw); margin: 0 auto; }
+/* 全视图左对齐：不居中、不限宽，避免宽屏下内容整体右偏 */
+.view { max-width: none; margin: 0; }
 .view-head { margin: 18px 0 14px; }
 .view-title { margin: 0; font-size: 17px; font-weight: 700; color: #e4e4e7; }
 .gallery-head { margin: 30px 0 14px; }
 .gallery-title { margin: 0; font-size: 17px; font-weight: 700; color: #e4e4e7; }
-.res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
-.res-card {
+/* ===== 工作台项目区：最多两行 + 更多入口 ===== */
+.grid-clip {
+  position: relative;
+  overflow: hidden;
+  max-height: 460px;
+}
+.grid-more { display: flex; justify-content: center; padding: 6px 0 2px; }
+
+/* ===== 行业模板详情弹窗（短剧 / 创意短片） ===== */
+.dtpl-body { display: flex; gap: 20px; min-height: 380px; }
+.dtpl-media {
+  flex: 1.4;
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0f1115;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dtpl-media video, .dtpl-media img { width: 100%; height: 100%; max-height: 560px; object-fit: contain; display: block; }
+.dtpl-side {
+  flex: 1;
+  min-width: 280px;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 560px;
+}
+.dtpl-title { margin: 0 0 6px; font-size: 18px; font-weight: 700; color: #1e293b; }
+.dtpl-author { margin: 0 0 12px; font-size: 12px; color: #64748b; }
+.dtpl-sec-title { font-size: 13px; font-weight: 700; color: #334155; margin: 14px 0 8px; display: flex; align-items: center; justify-content: space-between; }
+.dtpl-ep-count { font-weight: 400; font-size: 12px; color: #94a3b8; }
+.dtpl-intro { margin: 0; font-size: 13px; line-height: 1.8; color: #475569; white-space: pre-wrap; }
+.dtpl-eps { display: flex; flex-direction: column; gap: 10px; }
+.dtpl-ep { display: flex; flex-direction: column; gap: 4px; }
+.dtpl-ep-cover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eef2f7;
+}
+.dtpl-ep-cover video, .dtpl-ep-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dtpl-ep-no {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+}
+.dtpl-ep-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dtpl-ep-title { font-size: 12px; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtpl-ep-dur { font-size: 11px; color: #94a3b8; flex: none; }
+.dtpl-rows { display: flex; flex-direction: column; gap: 12px; }
+.dtpl-row { display: flex; gap: 12px; font-size: 13px; color: #334155; line-height: 1.7; }
+.dtpl-row-top { align-items: flex-start; }
+.dtpl-k { flex: none; width: 62px; color: #64748b; }
+.dtpl-pre { flex: 1; white-space: pre-wrap; }
+
+/* ===== 资源中心（标签页 + 素材卡片） ===== */
+/* 关键：左对齐 + 固定宽度，内容多少不影响布局位置 */
+.view-res { max-width: none; width: 100%; margin: 0; box-sizing: border-box; }
+.res-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.res-tabs { display: flex; align-items: center; gap: 10px; }
+.res-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: #4b5563;
+  font-size: 14px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.15s, background 0.15s;
+}
+.res-tab:hover { color: #4f46e5; }
+.res-tab.active { background: rgba(99, 102, 241, 0.16); color: #818cf8; }
+.res-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.res-grid {
+  display: grid;
+  /* 固定 4 列：卡片数量、内容长短、窗口宽窄都不影响布局（窄屏逐级降级） */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 1100px) {
+  .res-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.rcard {
   background: rgba(17, 17, 26, 0.72);
   border: 1px solid rgba(99, 102, 241, 0.2);
   border-radius: 14px;
-  padding: 24px 20px;
+  overflow: hidden;
   cursor: pointer;
-  transition: transform 0.15s, border-color 0.15s;
+  /* 关键防御：grid 项目禁内容撑宽（长标题不再影响轨道宽度） */
+  min-width: 0;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
-.res-card:hover { transform: translateY(-3px); border-color: rgba(99, 102, 241, 0.55); }
-.res-icon { font-size: 30px; color: #818cf8; }
-.res-title { margin: 12px 0 6px; font-size: 15px; color: #e4e4e7; }
-.res-desc { margin: 0; font-size: 12px; color: #64748b; }
+.rcard:hover {
+  transform: translateY(-3px);
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.rcard-cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  background: rgba(99, 102, 241, 0.06);
+}
+.rcard-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rcard-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(129, 140, 248, 0.5);
+  font-size: 30px;
+}
+.rcard-type {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #c7d2fe;
+  backdrop-filter: blur(4px);
+}
+.rcard-body { padding: 10px 12px 12px; min-width: 0; overflow: hidden; }
+.rcard-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e4e4e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rcard-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 34px;
+}
+.res-empty { grid-column: 1 / -1; text-align: center; color: #64748b; padding: 48px 0; font-size: 14px; }
+.res-pagination { margin-top: 16px; display: flex; justify-content: center; }
+.resd-body { display: flex; gap: 18px; min-height: 320px; }
+.resd-cover {
+  width: 300px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(99, 102, 241, 0.06);
+  cursor: zoom-in;
+}
+.resd-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.resd-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.resd-name { margin: 0 0 14px; font-size: 18px; font-weight: 700; color: #e4e4e7; }
+.resd-rows { display: flex; flex-direction: column; gap: 12px; }
+.resd-row { display: flex; gap: 12px; font-size: 13px; color: #cbd5e1; line-height: 1.7; }
+.resd-row-top { align-items: flex-start; }
+.resd-k { flex: none; width: 60px; color: #64748b; }
+.resd-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.resd-tag {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: #c7d2fe;
+}
+.resd-desc-full { flex: 1; white-space: pre-wrap; }
 html.light .sidebar { background: rgba(255, 255, 255, 0.92); border-right-color: rgba(99, 102, 241, 0.15); }
 html.light .side-brand-main { color: #1e293b; }
 html.light .side-item { color: #64748b; }
@@ -2219,48 +3586,86 @@ html.light .res-title { color: #1e293b; }
 
 /* ===== 推荐模板区 ===== */
 .tpl-section { margin-top: 26px; }
+.tpl-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
 .tpl-cats {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 16px;
+  align-items: center;
+  gap: 14px;
 }
 .tpl-cat {
   appearance: none;
-  background: rgba(148, 163, 184, 0.08);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  color: #a1a1aa;
-  font-size: 13px;
-  padding: 6px 16px;
+  background: transparent;
+  border: none;
+  color: #4b5563;
+  font-size: 14px;
+  padding: 5px 14px;
   border-radius: 999px;
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s;
 }
-.tpl-cat:hover { color: #c7d2fe; }
+.tpl-cat:hover { color: #4f46e5; }
 .tpl-cat.active {
-  background: rgba(99, 102, 241, 0.22);
-  border-color: rgba(99, 102, 241, 0.55);
-  color: #e0e7ff;
-  font-weight: 600;
+  background: rgba(132, 204, 22, 0.16);
+  color: #65a30d;
+  font-weight: 700;
 }
+.tpl-more {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: #6b7280;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  flex: none;
+}
+.tpl-more:hover { color: #4f46e5; }
 .tpl-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
+  /* 首页模板卡：固定约 150px 宽，左对齐，列数随容器自增 */
+  grid-template-columns: repeat(auto-fill, 150px);
+  justify-content: start;
+  gap: 12px;
+  min-height: 220px;
 }
-.tpl-card { cursor: pointer; }
+/* 工作台（创意短片 / 短剧）行业模板：固定卡片宽度，两处完全一致且比首页更紧凑 */
+.tpl-grid.tpl-grid-desk {
+  grid-template-columns: repeat(auto-fill, 210px);
+  justify-content: start;
+  gap: 14px;
+}
+@media (max-width: 820px) {
+  .tpl-grid.tpl-grid-desk { grid-template-columns: repeat(auto-fill, 160px); }
+}
+@media (max-width: 820px) {
+  .tpl-grid.tpl-grid-desk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tpl-card { cursor: pointer; min-width: 0; }
+.tpl-name {
+  margin: 7px 2px 0;
+  font-size: 13px;
+  color: #374151;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .tpl-cover {
   position: relative;
-  aspect-ratio: 16/11;
-  border-radius: 14px;
+  aspect-ratio: 3/4;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(99, 102, 241, 0.2);
-  background: rgba(99, 102, 241, 0.06);
-  transition: border-color 0.15s, transform 0.15s;
+  background: #eef2f7;
+  transition: transform 0.15s, box-shadow 0.15s;
 }
-.tpl-card:hover .tpl-cover { border-color: rgba(99, 102, 241, 0.6); transform: translateY(-2px); }
+.tpl-card:hover .tpl-cover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(31, 41, 55, 0.16); }
 .tpl-cover img, .tpl-cover video {
   width: 100%;
   height: 100%;
@@ -2280,33 +3685,51 @@ html.light .res-title { color: #1e293b; }
   position: absolute;
   top: 8px;
   left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.62);
+  background: rgba(17, 24, 28, 0.72);
+  color: #fff;
   backdrop-filter: blur(4px);
 }
-.tpl-type.image { color: #a3e635; }
-.tpl-type.video { color: #c7d2fe; }
+.tpl-type .el-icon { font-size: 11px; }
+/* 「制作同款」：第一版交互——悬停时封面浮起并出现遮罩，按钮居中 */
 .tpl-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.1) 45%, transparent 70%);
+  background: rgba(17, 24, 39, 0.45);
   display: flex;
+  /* 按钮位置：水平居中、距封面底部 10px */
   align-items: flex-end;
   justify-content: center;
-  gap: 8px;
-  padding-bottom: 14px;
+  padding-bottom: 10px;
   opacity: 0;
   transition: opacity 0.18s;
 }
 .tpl-card:hover .tpl-overlay { opacity: 1; }
-.tpl-make, .tpl-view {
+.tpl-make {
   appearance: none;
   border: none;
-  background: rgba(255, 255, 255, 0.92);
-  color: #18181b;
-  font-size: 14px;
+  background: #111827;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 9px 22px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, transform 0.15s;
+}
+.tpl-make:hover { background: #000; transform: translateY(-1px); }
+.tpl-make {
+  appearance: none;
+  border: none;
+  background: #111827;
+  color: #fff;
+  font-size: 13px;
   font-weight: 700;
   padding: 9px 22px;
   border-radius: 10px;
@@ -2314,18 +3737,62 @@ html.light .res-title { color: #1e293b; }
   font-family: inherit;
   transition: background 0.15s;
 }
-.tpl-view { background: rgba(255, 255, 255, 0.78); font-weight: 600; }
-.tpl-make:hover, .tpl-view:hover { background: #fff; }
-.fx-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-  max-height: 60vh;
-  overflow: auto;
+.tpl-make:hover { background: #1f2937; }
+
+/* ===== 模板详情弹窗 ===== */
+.tpld-body { display: flex; gap: 20px; min-height: 440px; }
+.tpld-media {
+  flex: 1.1;
+  min-width: 0;
+  background: #0b0b0f;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.fx-item { width: 100%; aspect-ratio: 16/11; border-radius: 10px; overflow: hidden; border: 1px solid rgba(99, 102, 241, 0.25); }
-.fx-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fx-video video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.tpld-video { width: 100%; max-height: 66vh; display: block; }
+.tpld-img { width: 100%; height: 66vh; }
+.tpld-empty { color: #94a3b8; padding: 40px; font-size: 13px; }
+.tpld-side { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.tpld-title { margin: 0 0 14px; font-size: 22px; font-weight: 700; color: #18181b; }
+.tpld-prompt {
+  flex: 1;
+  overflow: auto;
+  background: #f3f4f6;
+  border-radius: 12px;
+  padding: 16px 18px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: #4b5563;
+  white-space: pre-wrap;
+  max-height: 48vh;
+}
+.tpld-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  flex-wrap: wrap;
+}
+.tpld-params {
+  font-size: 12px;
+  color: #6b7280;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  padding: 7px 14px;
+}
+.tpld-make {
+  --el-button-bg-color: #18181b;
+  --el-button-border-color: #18181b;
+  --el-button-text-color: #fff;
+  --el-button-hover-bg-color: #27272a;
+  --el-button-hover-border-color: #27272a;
+  font-weight: 700;
+  padding: 12px 28px;
+}
 .tpl-title {
   margin: 8px 2px 0;
   font-size: 13px;
@@ -2353,7 +3820,32 @@ html.light .res-title { color: #1e293b; }
 .imggen-actions { display: flex; justify-content: flex-end; }
 .imggen-error { color: #f87171; font-size: 14px; }
 html.light .hero-tab { color: #64748b; }
-html.light .tpl-cat { color: #64748b; }
-html.light .tpl-cat.active { color: #4f46e5; }
-html.light .tpl-card .tpl-title { color: #475569; }
+html.light .hero-mode-tabs { background: rgba(99, 102, 241, 0.08); border-color: rgba(99, 102, 241, 0.18); }
+html.light .hero-tab.active { background: #4f46e5; color: #fff; }
+html.light .tpl-cat { color: #4b5563; }
+html.light .tpl-cat.active { color: #65a30d; }
+html.light .tpl-more { color: #6b7280; }
+html.light .tpl-cover { background: #eef2f7; }
+html.light .res-tab { color: #4b5563; }
+html.light .res-tab.active { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+html.light .rcard { background: rgba(255, 255, 255, 0.9); }
+html.light .rcard-title { color: #1e293b; }
+html.light .rcard-desc { color: #64748b; }
+html.light .rcard-type { background: rgba(30, 41, 59, 0.6); color: #e0e7ff; }
+html.light .resd-name { color: #1e293b; }
+html.light .resd-row { color: #334155; }
+html.light .resd-tag { background: rgba(99, 102, 241, 0.1); color: #4f46e5; border-color: rgba(99, 102, 241, 0.2); }
+html.light .res-empty { color: #94a3b8; }
+html.light .crumb { color: #64748b; }
+html.light .crumb-sep { color: #c4b5fd; }
+html.light .topbar-btn {
+  --el-button-bg-color: rgba(99, 102, 241, 0.08);
+  --el-button-border-color: rgba(99, 102, 241, 0.25);
+  --el-button-text-color: #4f46e5;
+}
+html.light .user-chip { color: #4f46e5; }
+.v2b-login-hint { margin: 0 0 14px; font-size: 12px; color: #64748b; line-height: 1.6; }
+
+/* ===== 白模工作台（内容区整页嵌入） ===== */
+.sidebar { z-index: 101; }
 </style>

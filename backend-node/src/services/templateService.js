@@ -5,7 +5,8 @@
  */
 const { currentUserId } = require('../context/userContext');
 
-const TYPES = ['image', 'video'];
+// image/video：首页创作模板；short_video：创意短片模板；drama：短剧模板（含基本信息与选集）
+const TYPES = ['image', 'video', 'short_video', 'drama'];
 
 function parseJsonArray(text) {
   try {
@@ -31,7 +32,13 @@ function rowToTemplate(r) {
     display_video: r.display_video || '',
     effect_images: parseJsonArray(r.effect_images),
     effect_videos: parseJsonArray(r.effect_videos),
+    duration: r.duration || 5,
+    aspect_ratio: r.aspect_ratio || '',
     sort_order: r.sort_order || 0,
+    // 短剧模板：作者/作品介绍/选集
+    author: r.author || '',
+    intro: r.intro || '',
+    episodes: parseJsonArray(r.episodes_json),
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
@@ -56,15 +63,21 @@ function listTemplates(db, query = {}) {
 
 function createTemplate(db, log, req) {
   const type = String(req.type || '').trim();
-  if (!TYPES.includes(type)) return { ok: false, error: 'type 必须是 image 或 video' };
+  if (!TYPES.includes(type)) return { ok: false, error: 'type 必须是 image / video / short_video / drama' };
   if (!String(req.title || '').trim()) return { ok: false, error: '标题必填' };
   const now = new Date().toISOString();
   const arr = (v) => (Array.isArray(v) ? v.filter((x) => String(x || '').trim()).slice(0, 10) : []);
+  const episodesArr = Array.isArray(req.episodes)
+    ? req.episodes
+        .filter((e) => e && (String(e.title || '').trim() || String(e.video_url || '').trim() || String(e.cover_url || '').trim()))
+        .slice(0, 200)
+    : [];
   const info = db
     .prepare(
       `INSERT INTO templates (type, category, title, prompt_text, prompt_images, prompt_videos, prompt_audios,
-         display_image, display_video, effect_images, effect_videos, sort_order, user_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         display_image, display_video, effect_images, effect_videos, duration, aspect_ratio, sort_order,
+         author, intro, episodes_json, user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       type,
@@ -72,13 +85,18 @@ function createTemplate(db, log, req) {
       String(req.title || '').trim(),
       String(req.prompt_text || ''),
       JSON.stringify(arr(req.prompt_images)),
-      JSON.stringify(type === 'video' ? arr(req.prompt_videos) : []),
-      JSON.stringify(type === 'video' ? arr(req.prompt_audios) : []),
+      JSON.stringify(type === 'video' || type === 'short_video' ? arr(req.prompt_videos) : []),
+      JSON.stringify(type === 'video' || type === 'short_video' ? arr(req.prompt_audios) : []),
       String(req.display_image || ''),
       String(req.display_video || ''),
       JSON.stringify(type === 'image' ? arr(req.effect_images) : []),
-      JSON.stringify(type === 'video' ? arr(req.effect_videos) : []),
+      JSON.stringify(type === 'video' || type === 'short_video' ? arr(req.effect_videos) : []),
+      Number(req.duration) || 5,
+      String(req.aspect_ratio || '').trim(),
       Number(req.sort_order) || 0,
+      String(req.author || '').trim(),
+      String(req.intro || ''),
+      JSON.stringify(episodesArr),
       currentUserId(),
       now,
       now
@@ -98,7 +116,11 @@ function updateTemplate(db, log, id, req) {
     prompt_text: () => [req.prompt_text ?? row.prompt_text],
     display_image: () => [req.display_image ?? row.display_image],
     display_video: () => [req.display_video ?? row.display_video],
+    duration: () => [req.duration != null ? Number(req.duration) : row.duration],
+    aspect_ratio: () => [req.aspect_ratio ?? row.aspect_ratio],
     sort_order: () => [req.sort_order != null ? Number(req.sort_order) : row.sort_order],
+    author: () => [String(req.author ?? row.author ?? '').trim()],
+    intro: () => [req.intro ?? row.intro ?? ''],
   };
   for (const [key, val] of Object.entries(fields)) {
     if (req[key] !== undefined) {
@@ -111,6 +133,13 @@ function updateTemplate(db, log, id, req) {
       updates.push(`${key} = ?`);
       params.push(JSON.stringify(req[key].filter((x) => String(x || '').trim()).slice(0, 30)));
     }
+  }
+  if (req.episodes !== undefined && Array.isArray(req.episodes)) {
+    const eps = req.episodes
+      .filter((e) => e && (String(e.title || '').trim() || String(e.video_url || '').trim() || String(e.cover_url || '').trim()))
+      .slice(0, 200);
+    updates.push('episodes_json = ?');
+    params.push(JSON.stringify(eps));
   }
   if (updates.length === 0) return { ok: true, template: rowToTemplate(row) };
   params.push(new Date().toISOString(), Number(id));

@@ -1,6 +1,7 @@
 import { ref, watchEffect } from 'vue'
 
-const STORAGE_KEY = 'lmd-theme'
+// v2：首页改为浅色风格后作废旧偏好（lmd-theme=dark），未选择过时默认浅色
+const STORAGE_KEY = 'lmd-theme-v2'
 const isDark = ref(localStorage.getItem(STORAGE_KEY) === 'dark')
 
 function apply() {

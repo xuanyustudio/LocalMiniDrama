@@ -4099,6 +4099,8 @@ async function callHaiVideoApi(config, log, opts) {
     last_frame_url,
     last_frame_local_path,
     reference_urls,
+    reference_video_urls,
+    reference_meta,
     voice_reference_url,
     files_base_url,
     storage_local_path,
@@ -4143,7 +4145,25 @@ async function callHaiVideoApi(config, log, opts) {
       log.warn('[HAI视频] 参考图超过 9 张上限，已截断', { video_gen_id, total: rawRefs.length });
     }
 
-    // ③ 上传角色音色参考（R2V 音频驱动：模型以该音色生成口型同步语音；走 /upload/file）
+    // ③ 上传参考视频（R2V 全能参考：运镜/节奏驱动；走 /upload/file，≤3 个）
+    const rawVideos = (Array.isArray(reference_video_urls) ? reference_video_urls : []).filter(Boolean);
+    const videoFilenames = [];
+    for (const rv of rawVideos.slice(0, 3)) {
+      const vr = await haiGateway.resolveRefToBuffer(rv, files_base_url, storage_local_path);
+      if (!vr) {
+        log.warn('[HAI视频] 参考视频解析失败，跳过', { video_gen_id, ref: String(rv).slice(0, 120) });
+        continue;
+      }
+      const extM = rv.split('?')[0].match(/\.(mp4|mov|webm|avi|mkv)$/i);
+      videoFilenames.push(
+        await haiGateway.uploadHaiFile(conf, vr.buffer, 'vg_' + (video_gen_id || 'f') + '_refvideo' + videoFilenames.length + '.' + (extM ? extM[1] : 'mp4'), log)
+      );
+    }
+    if (rawVideos.length > 3) {
+      log.warn('[HAI视频] 参考视频超过 3 个上限，已截断', { video_gen_id, total: rawVideos.length });
+    }
+
+    // ④ 上传角色音色参考（R2V 音频驱动：模型以该音色生成口型同步语音；走 /upload/file）
     const rawVoice = (voice_reference_url || '').toString().trim();
     let voiceFilename = null;
     if (rawVoice) {
@@ -4161,7 +4181,7 @@ async function callHaiVideoApi(config, log, opts) {
       }
     }
 
-    // ④ 组装 modifier + modifications（I2V/R2V 路由：有参考图或音色 → R2V 音频驱动）并提交
+    // ⑤ 组装 modifier + modifications（I2V/R2V 路由：图/视频/音频任一存在 → R2V 全能参考）并提交
     const { modifier, modifications } = haiGateway.buildHaiVideoRequest({
       prompt,
       duration,
@@ -4169,7 +4189,9 @@ async function callHaiVideoApi(config, log, opts) {
       firstFrame,
       lastFrame,
       refImages: refFilenames,
+      refVideos: videoFilenames,
       refAudios: voiceFilename ? [voiceFilename] : [],
+      referenceMeta: reference_meta || null,
       conf,
     });
 
@@ -4181,6 +4203,7 @@ async function callHaiVideoApi(config, log, opts) {
       has_first_frame: !!firstFrame,
       has_last_frame: !!lastFrame,
       ref_count: (modifications.ref_images || []).length,
+      ref_video_count: (modifications.ref_videos || []).length,
       ref_audio_count: (modifications.ref_audios || []).length,
       estimate_seconds: conf.estimateSeconds,
       base_url: conf.base,
@@ -4208,7 +4231,43 @@ async function callHaiVideoApi(config, log, opts) {
  * ?????? API?ChatFire/?? ? ?????
  * @returns {Promise<{ task_id?: string, video_url?: string, error?: string }>}
  */
+/** 分厂商素材映射行：有 referenceMeta（用户填写的用途/素材名）时按协议语法渲染；无内容返回空串 */
+function buildRefMetaMappingLine(protocol, meta) {
+  if (!meta) return '';
+  const parts = [];
+  const imgMeta = Array.isArray(meta.images) ? meta.images : [];
+  const vidMeta = Array.isArray(meta.videos) ? meta.videos : [];
+  const audMeta = Array.isArray(meta.audios) ? meta.audios : [];
+  const isSeedanceStyle = protocol === 'volcengine_omni' || /seedance/i.test(String(protocol));
+  const imgTag = (i) => (isSeedanceStyle ? `@图片${i + 1}` : `参考图${i + 1}`);
+  imgMeta.forEach((mm, i) => {
+    const note = mm && String(mm.note || '').trim();
+    if (note) parts.push(`${imgTag(i)} 是${note}`);
+  });
+  vidMeta.forEach((mm, i) => {
+    const note = mm && String(mm.note || '').trim();
+    if (note) parts.push(`参考视频${i + 1} 是${note}`);
+  });
+  audMeta.forEach((mm, i) => {
+    const note = mm && String(mm.note || '').trim();
+    if (note) parts.push(`参考音频${i + 1} 是${note}`);
+  });
+  return parts.length > 0 ? `素材指代：${parts.join('；')}。` : '';
+}
+
 async function callVideoApi(db, log, opts) {
+  // 分厂商素材映射：有 referenceMeta 且非 HAI 协议时，把映射行前置进 prompt
+  // （HAI 协议由 buildHaiVideoRequest 内部做 @图片N→<Picture N> 归一与映射，此处跳过）
+  try {
+    if (opts && opts.referenceMeta) {
+      const preConfig = getDefaultVideoConfig(db, opts.model);
+      const preProtocol = preConfig ? resolveVideoProtocol(preConfig, opts.model) : '';
+      if (preProtocol && preProtocol !== 'hai') {
+        const line = buildRefMetaMappingLine(preProtocol, opts.referenceMeta);
+        if (line) opts = { ...opts, prompt: (line + ' ' + String(opts.prompt || '')).trim() };
+      }
+    }
+  } catch (_) {}
   const {
     prompt,
     model: preferredModel,
@@ -4494,6 +4553,8 @@ async function callVideoApi(db, log, opts) {
       last_frame_url: opts.last_frame_url,
       last_frame_local_path: opts.last_frame_local_path,
       reference_urls: opts.reference_urls,
+      reference_video_urls: opts.reference_video_urls,
+      reference_meta: opts.reference_meta,
       voice_reference_url: opts.voice_reference_url,
       files_base_url: opts.files_base_url,
       storage_local_path: opts.storage_local_path,

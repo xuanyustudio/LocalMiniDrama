@@ -18,10 +18,6 @@ function createApp() {
   const { seedDefaultAiConfigs } = require('./db/seed.js');
   seedDefaultAiConfigs(db, logger);
 
-  // 首次启动播种内置管理员（admin/admin123），历史无主数据回填给管理员
-  const { ensureSeedAdmin } = require('./services/authService.js');
-  ensureSeedAdmin(db);
-
   // 厂商锁定模式：在迁移完成后同步 vendor_lock 配置
   const { applyVendorLock } = require('./services/aiConfigService');
   applyVendorLock(db, logger, config);
@@ -71,6 +67,45 @@ function createApp() {
     });
   });
 
+  // 白模工作台反向代理：
+  // ① 独立端口模式（默认 5678，env V2B_PROXY_PORT）：iframe 直连根路径，SPA 零改写原生运行（首选）
+  // ② 路径模式 /v2b（同源，带改写补丁）：备用/兼容
+  // 会话：平台登录时缓存的认证中心 Cookie 自动注入，免登录
+  const { authRequired: v2bAuthRequired } = require('./middleware/auth').create(db, config, log);
+  app.use('/v2b', v2bAuthRequired, require('./routes/v2bProxy.js')(config, db, { basePath: '/v2b' }));
+  const v2bPort = Number(process.env.V2B_PROXY_PORT) || 5678;
+  const v2bApp = express();
+  v2bApp.use(v2bAuthRequired);
+  v2bApp.use(require('./routes/v2bProxy.js')(config, db, { basePath: '' }));
+  // 端口可能被上一次进程/热重启残留占用：失败后退避重试，避免白模工作台长期 5678 不可用
+  let v2bServer = null;
+  let v2bRetry = 0;
+  const startV2bServer = () => {
+    v2bServer = v2bApp.listen(v2bPort);
+    v2bServer.on('listening', () => {
+      v2bRetry = 0;
+      log.info('白模工作台代理已启动', { port: v2bPort });
+    });
+    v2bServer.on('error', (e) => {
+      if (e && e.code === 'EADDRINUSE' && v2bRetry < 30) {
+        v2bRetry += 1;
+        log.warn('白模工作台代理端口被占用，1 秒后重试', { port: v2bPort, attempt: v2bRetry });
+        setTimeout(startV2bServer, 1000);
+        return;
+      }
+      log.warn('白模工作台代理端口未启动', { port: v2bPort, error: e.message });
+    });
+  };
+  startV2bServer();
+  const closeV2b = () => {
+    try {
+      if (v2bServer) v2bServer.close();
+    } catch (_) {}
+  };
+  process.once('SIGINT', closeV2b);
+  process.once('SIGTERM', closeV2b);
+  process.once('exit', closeV2b);
+
   app.use('/api/v1', setupRouter(config, db, log));
 
   // 前端静态资源（sxy：web/dist）；Electron 打包时可设 WEB_DIST_PATH
@@ -88,8 +123,11 @@ function createApp() {
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
       const indexHtml = path.join(webDist, 'index.html');
-      if (fs.existsSync(indexHtml)) res.sendFile(indexHtml);
-      else next();
+      if (fs.existsSync(indexHtml)) {
+        // index.html 禁缓存：重新构建后浏览器必须拿到新入口（否则引用旧 hash 的 chunk 会 404/白屏）
+        res.set('Cache-Control', 'no-store');
+        res.sendFile(indexHtml);
+      } else next();
     });
   } else {
     app.get('/', (req, res) => {

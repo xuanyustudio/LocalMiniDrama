@@ -1,5 +1,5 @@
 /**
- * 首次启动播种默认 AI 厂商配置：私有化 HAI 网关（图片 / 分镜图 / 视频）。
+ * 首次启动播种默认 AI 厂商配置：私有化 H3（图片 / 分镜图 / 视频）。
  *
  * 幂等：某 service_type 已存在任何未删除配置时跳过，不覆盖用户自己的选择。
  * Key / BaseURL 可用环境变量覆盖（云部署换 Key 不用改代码）：
@@ -14,7 +14,7 @@ const SEED_TARGETS = [
   { service_type: 'video', models: ['VideoMinimaxH3I2v'] },
 ];
 
-const DISPLAY_NAME = '私有化 HAI 网关';
+const DISPLAY_NAME = 'H3 私有化';
 
 function seedDefaultAiConfigs(db, log) {
   const base = String(process.env.HAI_API_BASE || DEFAULT_HAI_BASE).replace(/\/$/, '');
@@ -38,7 +38,7 @@ function seedDefaultAiConfigs(db, log) {
     if (log) log.info('Seeded default AI config', { service_type: t.service_type, provider: 'migu' });
   }
   if (seeded > 0) {
-    console.log(`[seed] 已播种默认厂商配置（私有化 HAI 网关）x ${seeded}`);
+    console.log(`[seed] 已播种默认厂商配置（私有化 H3）x ${seeded}`);
   }
   return seeded;
 }

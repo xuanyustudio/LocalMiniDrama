@@ -12,6 +12,10 @@ function extractToken(req) {
   const header = req.headers.authorization || '';
   if (header.startsWith('Bearer ')) return header.slice(7).trim();
   if (req.query && req.query.token) return String(req.query.token).trim();
+  // Cookie（白模工作台 iframe 子资源请求无法带 Authorization/查询参数，登录态经 lmd_token Cookie 传递）
+  const cookie = req.headers.cookie || '';
+  const m = cookie.match(/(?:^|;\s*)lmd_token=([^;]+)/);
+  if (m) return decodeURIComponent(m[1]).trim();
   return '';
 }
 

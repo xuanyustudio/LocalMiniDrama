@@ -1,6 +1,15 @@
+const { currentUserId } = require('../context/userContext');
+
 function list(db, query) {
   let sql = 'FROM assets WHERE deleted_at IS NULL';
   const params = [];
+  {
+    const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+    if (Number.isFinite(uidRaw) && uidRaw > 0) {
+      sql += ' AND user_id = ?';
+      params.push(uidRaw);
+    }
+  }
   if (query.drama_id) {
     sql += ' AND drama_id = ?';
     params.push(query.drama_id);
@@ -43,8 +52,8 @@ function getById(db, id) {
 function create(db, log, req) {
   const now = new Date().toISOString();
   const info = db.prepare(
-    `INSERT INTO assets (drama_id, name, type, category, url, local_path, file_size, mime_type, width, height, duration, image_gen_id, video_gen_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO assets (drama_id, name, type, category, url, local_path, file_size, mime_type, width, height, duration, image_gen_id, video_gen_id, user_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     req.drama_id ?? null,
     req.name || '未命名',
@@ -59,6 +68,7 @@ function create(db, log, req) {
     req.duration ?? null,
     req.image_gen_id ?? null,
     req.video_gen_id ?? null,
+    req.user_id ?? currentUserId(),
     now,
     now
   );
@@ -98,6 +108,7 @@ function importFromImage(db, log, imageGenId) {
     url: img.image_url || '',
     local_path: img.local_path,
     image_gen_id: img.id,
+    user_id: img.user_id ?? currentUserId(),
   });
 }
 
@@ -111,6 +122,7 @@ function importFromVideo(db, log, videoGenId) {
     url: vid.video_url || '',
     local_path: vid.local_path,
     video_gen_id: vid.id,
+    user_id: vid.user_id ?? currentUserId(),
   });
 }
 

@@ -569,8 +569,45 @@ async function processVideoGeneration(db, log, videoGenId) {
         `正在上传 ${reference_urls.length} 张参考图到图床…`
       );
     }
+    // H3 转义：AI 配置开启 settings.h3_escape 且目标为 HAI/MiniMax-H3 时，
+    // 中文提示词先改写为官方英文口径（标签/对白格式保留），提交用译文、库中仍存原文
+    let submitPrompt = row.prompt;
+    try {
+      let vSettings = null;
+      try {
+        vSettings = config.settings ? JSON.parse(config.settings) : null;
+      } catch (_) {}
+      {
+        // 目标是否 MiniMax-H3 系（私有化 HAI 网关 / 官方 minimax_h3 协议 / 中转站上的 minimax-h3 模型）
+        const providerLower = String(config.provider || '').trim().toLowerCase();
+        const modelLower = String(row.model || '').toLowerCase();
+        const isH3Target =
+          explicitProtocol === 'hai' ||
+          explicitProtocol === 'minimax_h3' ||
+          providerLower === 'migu' ||
+          /minimax[-_]?h3/.test(modelLower);
+        // 海螺（MiniMax 官方 / 海螺模型）中文不友好：即使未开「H3 转义」开关也强制转义
+        const isHailuo = /minimax|hailuo|海螺/.test(modelLower) || /minimax|hailuo|海螺/.test(providerLower);
+        const wantsEscape = !!(vSettings && vSettings.h3_escape) || isHailuo;
+        if (isH3Target && wantsEscape) {
+          if (row.task_id) taskService.updateTaskStatus(db, row.task_id, 'processing', 6, '正在按 H3 官方口径转义提示词…');
+          const esc = await require('./h3EscapeService').escapeToH3(db, log, row.prompt, {
+            duration: effectiveDuration,
+            hasFirstFrame: !!row.first_frame_url,
+            hasLastFrame: !!row.last_frame_url,
+            refImageCount: hasOmniRefs ? reference_urls.length : 0,
+          });
+          if (esc && esc.prompt && esc.prompt !== row.prompt) {
+            submitPrompt = esc.prompt;
+            log.info('H3 prompt escaped per official skill format', { video_gen_id: videoGenId, mode: esc.mode });
+          }
+        }
+      }
+    } catch (e) {
+      log.warn('H3 escape skipped', { video_gen_id: videoGenId, error: e.message });
+    }
     const result = await videoClient.callVideoApi(db, log, {
-      prompt: row.prompt,
+      prompt: submitPrompt,
       model: row.model,
       duration: effectiveDuration,
       aspect_ratio: rowForAspect.aspect_ratio,
@@ -585,6 +622,23 @@ async function processVideoGeneration(db, log, videoGenId) {
       first_frame_url: (hasOmniRefs && !dashscopeFrames) ? undefined : row.first_frame_url,
       last_frame_url: (hasOmniRefs && !dashscopeFrames) ? undefined : row.last_frame_url,
       reference_urls,
+      reference_video_urls: (() => {
+        try {
+          const v = JSON.parse(row.reference_video_urls || '[]');
+          return Array.isArray(v) ? v : [];
+        } catch (_) {
+          return [];
+        }
+      })(),
+      reference_meta: (() => {
+        try {
+          const m = JSON.parse(row.reference_meta || 'null');
+          return m && typeof m === 'object' ? m : null;
+        } catch (_) {
+          return null;
+        }
+      })(),
+      voice_reference_url: row.voice_reference_url || undefined,
       files_base_url: filesBaseUrl,
       storage_local_path: storageLocalPath,
       video_gen_id: videoGenId,

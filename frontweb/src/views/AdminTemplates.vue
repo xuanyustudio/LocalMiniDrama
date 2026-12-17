@@ -19,20 +19,39 @@
             <el-radio-group v-model="form.type" :disabled="!!editingId" @change="onTypeChange">
               <el-radio-button value="image">图片模板</el-radio-button>
               <el-radio-button value="video">视频模板</el-radio-button>
+              <el-radio-button value="short_video">创意短片模板</el-radio-button>
+              <el-radio-button value="drama">短剧模板</el-radio-button>
             </el-radio-group>
             <span v-if="editingId" class="form-tip">类型创建后不可修改</span>
           </div>
           <div class="form-row">
-            <span class="form-label">子分类</span>
-            <el-input v-model="form.category" placeholder="如：人像写真 / 创意海报 / 电商主图" />
+            <span class="form-label">{{ form.type === 'short_video' ? '内容类型' : form.type === 'drama' ? '风格分类' : '子分类' }}</span>
+            <el-select v-if="form.type === 'short_video'" v-model="form.category" style="width: 100%" placeholder="选择内容类型">
+              <el-option v-for="k in shortVideoKinds" :key="k.value" :label="k.label" :value="k.value" />
+            </el-select>
+            <el-input
+              v-else
+              v-model="form.category"
+              :placeholder="form.type === 'drama' ? '如：都市情感 / 古风权谋 / 悬疑' : '如：人像写真 / 创意海报 / 电商主图'"
+            />
           </div>
           <div class="form-row">
             <span class="form-label">标题</span>
-            <el-input v-model="form.title" placeholder="模板标题，如：ins风3D海报" />
+            <el-input v-model="form.title" :placeholder="form.type === 'drama' ? '短剧标题，如：一朵一朵白云云' : form.type === 'short_video' ? '短片标题，如：小吃街探店 45 秒' : '模板标题，如：ins风3D海报'" />
           </div>
+          <template v-if="form.type === 'drama'">
+            <div class="form-row">
+              <span class="form-label">作者 / 来源</span>
+              <el-input v-model="form.author" placeholder="如：Reddit 网友 / 平台精选" />
+            </div>
+            <div class="form-row">
+              <span class="form-label">作品介绍</span>
+              <el-input v-model="form.intro" type="textarea" :rows="3" placeholder="作品介绍 / 剧情简介，用户点开模板卡片时展示" />
+            </div>
+          </template>
           <div class="form-row">
-            <span class="form-label">提示词文本</span>
-            <el-input v-model="form.prompt_text" type="textarea" :rows="4" placeholder="制作同款时自动填充到用户输入框的文本提示词" />
+            <span class="form-label">{{ form.type === 'short_video' ? '短片梗概（提示词）' : form.type === 'drama' ? '故事梗概（选填）' : '提示词文本' }}</span>
+            <el-input v-model="form.prompt_text" type="textarea" :rows="4" :placeholder="form.type === 'short_video' ? '制作同款时填充到「短片梗概」的文本' : form.type === 'drama' ? '制作同款时作为新项目的故事梗概' : '制作同款时自动填充到用户输入框的文本提示词'" />
           </div>
           <div class="form-row">
             <span class="form-label">提示词图片</span>
@@ -78,24 +97,71 @@
               </div>
             </div>
           </template>
-          <div class="form-row">
-            <span class="form-label">{{ form.type === 'image' ? '展示图片' : '展示视频' }}</span>
-            <div class="upload-block">
-              <el-upload :show-file-list="false" :auto-upload="false" :accept="form.type === 'image' ? 'image/*' : 'video/*'" :on-change="onDisplayChange">
-                <el-button size="small"><el-icon><Plus /></el-icon>{{ form.type === 'image' ? '上传展示图' : '上传展示视频' }}</el-button>
-              </el-upload>
-              <div v-if="form.display_image || form.display_video" class="thumb-item display">
-                <img v-if="form.display_image" :src="form.display_image" />
-                <video v-else-if="form.display_video" :src="form.display_video" muted preload="metadata"></video>
-                <el-icon class="thumb-del" @click="form.display_image = ''; form.display_video = ''"><Delete /></el-icon>
+          <div v-if="form.type === 'drama'" class="form-row">
+            <span class="form-label">选集</span>
+            <div class="upload-block" style="width: 100%">
+              <p class="form-tip" style="padding: 0 0 8px">用户点开短剧模板卡片时展示的选集列表（每集：标题 / 简介 / 时长 / 视频 / 封面）</p>
+              <div v-for="(ep, i) in form.episodes" :key="'ep' + i" class="ep-editor">
+                <span class="ep-no">第 {{ i + 1 }} 条</span>
+                <el-input v-model="ep.title" placeholder="集标题" style="width: 150px" />
+                <el-input v-model="ep.desc" placeholder="一句话简介（选填）" style="width: 190px" />
+                <el-input-number v-model="ep.duration" :min="0" :max="9999" controls-position="right" style="width: 110px" />
+                <el-upload :show-file-list="false" :auto-upload="false" accept="video/*" :on-change="(f) => onEpVideoChange(f, ep)">
+                  <el-button size="small">视频</el-button>
+                </el-upload>
+                <el-upload :show-file-list="false" :auto-upload="false" accept="image/*" :on-change="(f) => onEpCoverChange(f, ep)">
+                  <el-button size="small">封面</el-button>
+                </el-upload>
+                <span class="form-tip">{{ ep.video_url ? '✓视频' : '' }} {{ ep.cover_url ? '✓封面' : '' }}</span>
+                <el-icon class="thumb-del" @click="form.episodes.splice(i, 1)"><Delete /></el-icon>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <el-button size="small" @click="addEpisode"><el-icon><Plus /></el-icon>添加一条</el-button>
+                <el-upload
+                  :show-file-list="false"
+                  :auto-upload="false"
+                  accept="video/mp4,video/quicktime,video/webm"
+                  multiple
+                  :on-change="onBatchEpVideoChange"
+                >
+                  <el-button size="small" type="primary" plain>
+                    <el-icon><Plus /></el-icon>批量添加视频
+                  </el-button>
+                </el-upload>
+                <span class="form-tip">选择多个 mp4：每个视频自动创建一集（标题取文件名，时长自动读取）</span>
               </div>
             </div>
+          </div>
+          <div class="form-row">
+            <span class="form-label">画幅</span>
+            <el-select v-model="form.aspect_ratio" style="width: 100%">
+              <el-option label="1:1" value="1:1" />
+              <el-option label="16:9" value="16:9" />
+              <el-option label="9:16" value="9:16" />
+            </el-select>
+          </div>
+          <div class="form-row" v-if="form.type === 'video'">
+            <span class="form-label">时长</span>
+            <el-select v-model="form.duration" style="width: 100%">
+              <el-option label="5 秒" :value="5" />
+              <el-option label="10 秒" :value="10" />
+            </el-select>
+          </div>
+          <div class="form-row" v-if="form.type === 'short_video'">
+            <span class="form-label">目标时长</span>
+            <el-select v-model="form.duration" style="width: 100%">
+              <el-option label="15 秒" :value="15" />
+              <el-option label="30 秒" :value="30" />
+              <el-option label="45 秒" :value="45" />
+              <el-option label="60 秒" :value="60" />
+              <el-option label="90 秒" :value="90" />
+            </el-select>
           </div>
           <div class="form-row">
             <span class="form-label">效果配置</span>
             <div class="upload-block">
               <p class="form-tip" style="padding: 0 0 8px">
-                用该模板提示词生成的示例产物（{{ form.type === 'image' ? '效果图' : '效果视频' }}），展示给用户看「能生成的效果」
+                用该模板提示词生成的示例产物（{{ form.type === 'image' ? '效果图' : '效果视频' }}）——首页模板卡封面直接取第一个效果，悬停即可预览
               </p>
               <el-upload
                 v-if="form.type === 'image'"
@@ -134,7 +200,7 @@
           <div class="form-row">
             <span class="form-label">排序权重</span>
             <el-input-number v-model="form.sort_order" :min="0" :max="9999" />
-            <span class="form-tip">越大越靠前</span>
+            <span class="form-tip">大于 0 进入首页「推荐」标签，越大越靠前</span>
           </div>
           <div class="form-row">
             <el-button type="primary" :loading="creating" @click="onSubmit">{{ editingId ? '保存修改' : '创建模板' }}</el-button>
@@ -148,10 +214,8 @@
         <h2 class="panel-title">已有模板（{{ templates.length }}）</h2>
         <el-table :data="templates" v-loading="loading" style="width: 100%">
           <el-table-column prop="id" label="ID" width="60" />
-          <el-table-column prop="type" label="类型" width="90">
-            <template #default="{ row }">
-              <span class="type-tag" :class="row.type">{{ row.type === 'image' ? '图片' : '视频' }}</span>
-            </template>
+          <el-table-column label="类型" width="120">
+            <template #default="{ row }">{{ typeLabel(row.type) }}</template>
           </el-table-column>
           <el-table-column prop="category" label="子分类" width="140" />
           <el-table-column prop="title" label="标题" min-width="160" />
@@ -166,10 +230,12 @@
             </template>
           </el-table-column>
           <el-table-column prop="sort_order" label="权重" width="80" />
-          <el-table-column label="操作" width="130">
+          <el-table-column label="操作" width="168">
             <template #default="{ row }">
-              <el-button size="small" type="primary" plain @click="startEdit(row)">编辑</el-button>
-              <el-button size="small" type="danger" plain @click="onDelete(row)">删除</el-button>
+              <div class="op-btns">
+                <el-button size="small" type="primary" plain @click="startEdit(row)">编辑</el-button>
+                <el-button size="small" type="danger" plain @click="onDelete(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -184,6 +250,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, Delete } from '@element-plus/icons-vue'
 import { templateAPI } from '@/api/template'
 import { getUser, clearAuth } from '@/utils/auth'
+import { shortVideoKinds } from '@/constants/shortVideoPresets'
 
 const templates = ref([])
 const loading = ref(false)
@@ -200,8 +267,80 @@ const form = ref({
   display_video: '',
   effect_images: [],
   effect_videos: [],
+  duration: 5,
+  aspect_ratio: '1:1',
   sort_order: 0,
+  author: '',
+  intro: '',
+  episodes: [],
 })
+
+/** 短剧模板选集：新增 / 删除 / 逐集上传 */
+function addEpisode() {
+  form.value.episodes.push({ title: '', desc: '', duration: 0, video_url: '', cover_url: '' })
+}
+async function onEpVideoChange(file, ep) {
+  try {
+    const url = await doUpload(file.raw)
+    if (url) ep.video_url = url
+  } catch (_) {}
+}
+
+/** 读取视频时长（秒），失败返回 0 */
+function readVideoDuration(file) {
+  return new Promise((resolve) => {
+    try {
+      const url = URL.createObjectURL(file)
+      const v = document.createElement('video')
+      v.preload = 'metadata'
+      v.onloadedmetadata = () => {
+        const d = Number(v.duration) || 0
+        URL.revokeObjectURL(url)
+        resolve(d)
+      }
+      v.onerror = () => {
+        URL.revokeObjectURL(url)
+        resolve(0)
+      }
+      v.src = url
+    } catch (_) {
+      resolve(0)
+    }
+  })
+}
+
+/** 批量添加视频：每个 mp4 自动创建一集（串行处理保证顺序与"第 N 条"一致） */
+let batchEpQueue = Promise.resolve()
+function onBatchEpVideoChange(file) {
+  const raw = file?.raw
+  if (!raw) return
+  batchEpQueue = batchEpQueue
+    .then(async () => {
+      const url = await doUpload(raw)
+      if (!url) return
+      const duration = await readVideoDuration(raw)
+      const title = String(raw.name || '').replace(/\.[^.]+$/, '').trim() || '未命名'
+      form.value.episodes.push({
+        title,
+        desc: '',
+        duration: Math.round(duration),
+        video_url: url,
+        cover_url: '',
+      })
+    })
+    .catch(() => {})
+}
+async function onEpCoverChange(file, ep) {
+  try {
+    const url = await doUpload(file.raw)
+    if (url) ep.cover_url = url
+  } catch (_) {}
+}
+
+const typeLabels = { image: '图片模板', video: '视频模板', short_video: '创意短片模板', drama: '短剧模板' }
+function typeLabel(t) {
+  return typeLabels[t] || t
+}
 
 async function doUpload(raw) {
   if (!raw) return ''
@@ -227,20 +366,13 @@ async function onPromptAudioChange(file) {
     if (url && form.value.prompt_audios.length < 10) form.value.prompt_audios.push(url)
   } catch (_) {}
 }
-async function onDisplayChange(file) {
-  try {
-    const url = await doUpload(file.raw)
-    if (!url) return
-    if (form.value.type === 'image') form.value.display_image = url
-    else form.value.display_video = url
-  } catch (_) {}
-}
-
 function onTypeChange() {
   form.value.display_image = ''
   form.value.display_video = ''
   form.value.effect_images = []
   form.value.effect_videos = []
+  form.value.aspect_ratio = form.value.type === 'image' ? '1:1' : form.value.type === 'short_video' ? '9:16' : '16:9'
+  form.value.duration = form.value.type === 'short_video' ? 45 : 5
 }
 async function onEffectImageChange(file) {
   try {
@@ -270,7 +402,12 @@ function blankForm(type) {
     display_video: '',
     effect_images: [],
     effect_videos: [],
+    duration: type === 'short_video' ? 45 : 5,
+    aspect_ratio: type === 'image' ? '1:1' : type === 'short_video' ? '9:16' : '16:9',
     sort_order: 0,
+    author: '',
+    intro: '',
+    episodes: [],
   }
 }
 
@@ -294,7 +431,18 @@ function startEdit(row) {
     display_video: row.display_video || '',
     effect_images: [...(row.effect_images || [])],
     effect_videos: [...(row.effect_videos || [])],
+    duration: Number(row.duration) || 5,
+    aspect_ratio: row.aspect_ratio || (row.type === 'image' ? '1:1' : '16:9'),
     sort_order: row.sort_order || 0,
+    author: row.author || '',
+    intro: row.intro || '',
+    episodes: (row.episodes || []).map((e) => ({
+      title: e.title || '',
+      desc: e.desc || '',
+      duration: Number(e.duration) || 0,
+      video_url: e.video_url || '',
+      cover_url: e.cover_url || '',
+    })),
   }
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -361,6 +509,17 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.ep-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.2);
+}
+.ep-no { font-size: 12px; color: #94a3b8; min-width: 48px; }
+.op-btns { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.op-btns :deep(.el-button) { margin-left: 0; }
 .admin-templates { min-height: 100vh; background: #08080d; color: #e4e4e7; }
 .header {
   background: rgba(12, 12, 18, 0.85);

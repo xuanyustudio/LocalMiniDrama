@@ -917,8 +917,17 @@ Requirements:
 }
 
 const STORY_STYLE_LABELS = {
-  en: { modern: 'Modern', ancient: 'Period/Ancient', fantasy: 'Fantasy', daily: 'Slice of life' },
-  zh: { modern: '现代', ancient: '古风', fantasy: '奇幻', daily: '日常' },
+  en: {
+    modern: 'Modern', ancient: 'Period/Ancient', fantasy: 'Fantasy', daily: 'Slice of life',
+    // 创意短片：叙事语气
+    casual: 'Casual conversational tone', professional: 'Professional business tone',
+    humorous: 'Humorous and playful tone', energetic: 'Energetic hype tone', warm: 'Warm healing tone',
+  },
+  zh: {
+    modern: '现代', ancient: '古风', fantasy: '奇幻', daily: '日常',
+    // 创意短片：叙事语气
+    casual: '生活化口语', professional: '专业商务', humorous: '幽默有趣', energetic: '热血燃', warm: '文艺治愈',
+  },
 };
 const STORY_TYPE_LABELS = {
   en: { drama: 'Drama', comedy: 'Comedy', adventure: 'Adventure' },

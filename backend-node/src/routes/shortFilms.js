@@ -1,7 +1,26 @@
 const path = require('path');
+const multer = require('multer');
 const response = require('../response');
 const uploadService = require('../services/uploadService');
 const shortFilmService = require('../services/shortFilmService');
+
+// 短片创作上传：参考图 / 参考视频 / 参考音频混合（单文件上限 200MB）
+const allowedTypes = [
+  'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp',
+  'video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm',
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/m4a',
+];
+const shortFilmUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 200 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ct = file.mimetype || 'application/octet-stream';
+    if (!allowedTypes.includes(ct)) {
+      return cb(new Error('只支持图片 / 视频 / 音频文件'));
+    }
+    cb(null, true);
+  },
+});
 
 function resolveStoragePath(cfg) {
   const raw = cfg?.storage?.local_path || './data/storage';
@@ -25,44 +44,61 @@ function routes(db, cfg, log) {
         const body = req.body || {};
         const prompt = String(body.prompt || '').trim();
         if (!prompt) return response.badRequest(res, '请输入创作描述');
-        const files = Array.isArray(req.files) ? req.files.filter((f) => f && f.buffer) : [];
-        if (files.length > shortFilmService.MAX_REF_IMAGES) {
+        const groups = req.files || {};
+        const imgFiles = (groups.files || []).filter((f) => f && f.buffer);
+        const videoFiles = (groups.videos || []).filter((f) => f && f.buffer);
+        const audioFiles = (groups.audios || []).filter((f) => f && f.buffer);
+        if (imgFiles.length > shortFilmService.MAX_REF_IMAGES) {
           return response.badRequest(res, `参考图最多 ${shortFilmService.MAX_REF_IMAGES} 张`);
         }
+        if (videoFiles.length > 3) return response.badRequest(res, '参考视频最多 3 个');
+        if (audioFiles.length > 3) return response.badRequest(res, '参考音频最多 3 个');
         const storagePath = resolveStoragePath(cfg);
         const baseUrl = cfg?.storage?.base_url || '';
-        const refs = [];
-        for (const f of files) {
+        const uploadOne = (f) => {
           const result = uploadService.uploadFile(
             storagePath,
             baseUrl,
             log,
             f.buffer,
-            f.originalname || 'ref.png',
+            f.originalname || 'asset',
             f.mimetype,
             'short-films',
             null
           );
-          if (result && result.url) refs.push(result.url);
-        }
-        // 模板「制作同款」等场景：直接传入已可访问的参考图 URL（与上传文件合并）
-        if (body.ref_urls) {
+          return result && result.url ? result.url : null;
+        };
+        const refs = imgFiles.map(uploadOne).filter(Boolean);
+        const refVideos = videoFiles.map(uploadOne).filter(Boolean);
+        const refAudios = audioFiles.map(uploadOne).filter(Boolean);
+        // 模板「制作同款」等场景：直接传入已可访问的 URL（与上传文件合并）
+        const mergeUrls = (raw, list, cap) => {
+          if (!raw) return list;
           try {
-            const parsed = JSON.parse(body.ref_urls);
+            const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
               for (const u of parsed) {
                 const s = String(u || '').trim();
-                if (s && refs.length < shortFilmService.MAX_REF_IMAGES) refs.push(s);
+                if (s && list.length < cap && !list.includes(s)) list.push(s);
               }
             }
           } catch (_) {}
-        }
+          return list;
+        };
+        mergeUrls(body.ref_urls, refs, shortFilmService.MAX_REF_IMAGES);
+        mergeUrls(body.ref_video_urls, refVideos, 3);
+        mergeUrls(body.ref_audio_urls, refAudios, 3);
         const filmRow = shortFilmService.createFilm(db, log, {
           title: body.title,
           prompt,
           refImages: refs,
+          refVideos,
+          refAudios,
+          refMeta: body.ref_meta,
+          model: body.model,
           duration: body.duration != null && body.duration !== '' ? Number(body.duration) : 5,
           aspectRatio: body.aspect_ratio || '16:9',
+          userId: req.user?.id ?? null,
         });
         if (String(body.generate == null ? '1' : body.generate) !== '0') {
           const started = shortFilmService.startGeneration(db, log, filmRow.id);
@@ -115,5 +151,7 @@ function routes(db, cfg, log) {
     },
   };
 }
+
+routes.uploadMiddleware = shortFilmUpload;
 
 module.exports = routes;

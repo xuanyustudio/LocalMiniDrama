@@ -36,6 +36,7 @@ function listDramas(db, log) {
     const status = req.query.status || '';
     const genre = req.query.genre || '';
     const keyword = req.query.keyword || '';
+    const kind = req.query.kind || '';
     try {
       const { dramas, total, page: p, pageSize: ps } = dramaService.listDramas(db, {
         page,
@@ -43,6 +44,7 @@ function listDramas(db, log) {
         status,
         genre,
         keyword,
+        kind,
         user_id: req.user?.id,
       });
       response.successWithPagination(res, dramas, total, p, ps);
@@ -191,7 +193,7 @@ function importDrama(db, cfg, log) {
       if (!req.file || !req.file.buffer) {
         return response.badRequest(res, '请上传 ZIP 文件');
       }
-      const result = dramaImportService.importDrama(db, cfg, log, req.file.buffer);
+      const result = dramaImportService.importDrama(db, cfg, log, req.file.buffer, req.user?.id ?? null);
       response.created(res, result);
     } catch (err) {
       log.error('Import drama failed', { error: err.message });
@@ -248,7 +250,7 @@ function importExample(db, cfg, log) {
     if (!fs.existsSync(filePath)) return response.notFound(res, '示例文件不存在');
     try {
       const buffer = fs.readFileSync(filePath);
-      const result = dramaImportService.importDrama(db, cfg, log, buffer);
+      const result = dramaImportService.importDrama(db, cfg, log, buffer, req.user?.id ?? null);
       response.created(res, result);
     } catch (err) {
       log.error('Import example failed', { error: err.message });

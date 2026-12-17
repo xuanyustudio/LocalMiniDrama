@@ -10,6 +10,9 @@ services:
       - ./docker-data:/app/backend-node/data
     environment:
       PORT: "5679"
+      # 认证中心（hai-v2b）地址：优先级 环境变量 > config.yaml auth.base_url > 内置默认
+      # 开发/测试/生产当前统一 https://v2b-dev.imar.xin；环境分化后按环境覆盖
+      # AUTH_CENTER_URL: https://v2b-dev.imar.xin
       # 换 Key / 网关地址时在此覆盖（优先级高于镜像内置默认值；不设置则用内置默认）
       # HAI_API_KEY: ""
       # HAI_API_BASE: ""

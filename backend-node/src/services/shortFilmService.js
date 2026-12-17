@@ -52,6 +52,8 @@ function filmWithStatus(db, r) {
     title: r.title || '',
     prompt: r.prompt || '',
     ref_images: parseJsonArray(r.ref_images),
+    ref_videos: parseJsonArray(r.ref_videos),
+    ref_audios: parseJsonArray(r.ref_audios),
     duration: r.duration,
     aspect_ratio: r.aspect_ratio,
     status: t ? t.status : 'draft',
@@ -61,26 +63,40 @@ function filmWithStatus(db, r) {
   };
 }
 
-function createFilm(db, log, { title, prompt, refImages, duration, aspectRatio }) {
+function createFilm(db, log, { title, prompt, refImages, refVideos, refAudios, refMeta, duration, aspectRatio, model, userId }) {
   const now = new Date().toISOString();
   const refs = (Array.isArray(refImages) ? refImages : []).slice(0, MAX_REF_IMAGES);
+  const videos = (Array.isArray(refVideos) ? refVideos : []).slice(0, 3);
+  const audios = (Array.isArray(refAudios) ? refAudios : []).slice(0, 3);
+  // userId 由路由显式传入（multipart 上传会破坏 AsyncLocalStorage 上下文，不能只依赖 currentUserId）
+  const uid = Number(userId) || currentUserId();
+  let refMetaJson = null;
+  if (refMeta && typeof refMeta === 'object') {
+    try {
+      refMetaJson = JSON.stringify(refMeta);
+    } catch (_) {}
+  }
   const info = db
     .prepare(
-      `INSERT INTO short_films (title, prompt, ref_images, status, duration, aspect_ratio, user_id, created_at, updated_at)
-       VALUES (?, ?, ?, 'processing', ?, ?, ?, ?, ?)`
+      `INSERT INTO short_films (title, prompt, ref_images, ref_videos, ref_audios, ref_meta, model, status, duration, aspect_ratio, user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'processing', ?, ?, ?, ?, ?)`
     )
     .run(
       String(title || '').trim(),
       String(prompt || ''),
       JSON.stringify(refs),
+      JSON.stringify(videos),
+      JSON.stringify(audios),
+      refMetaJson,
+      model ? String(model).trim() : null,
       Number(duration) || 5,
       String(aspectRatio || '16:9'),
-      currentUserId(),
+      uid,
       now,
       now
     );
   const id = info.lastInsertRowid;
-  log.info('short film created', { id, ref_count: refs.length, user_id: currentUserId() });
+  log.info('short film created', { id, ref_count: refs.length, videos: videos.length, audios: audios.length, user_id: uid });
   return db.prepare('SELECT * FROM short_films WHERE id = ?').get(id);
 }
 
@@ -92,6 +108,8 @@ function startGeneration(db, log, filmId) {
   const prompt = String(film.prompt || '').trim();
   if (!prompt) return { ok: false, status: 400, error: '创作描述不能为空' };
   const refs = parseJsonArray(film.ref_images);
+  const refVideos = parseJsonArray(film.ref_videos);
+  const refAudios = parseJsonArray(film.ref_audios);
   const taskService = require('./taskService');
   const videoService = require('./videoService');
   const task = taskService.createTask(db, log, 'video_generation', String(film.id));
@@ -99,13 +117,17 @@ function startGeneration(db, log, filmId) {
   db.prepare(
     `INSERT INTO video_generations
        (drama_id, storyboard_id, provider, prompt, model, duration, aspect_ratio,
-        reference_image_urls, status, task_id, short_film_id, user_id, created_at, updated_at)
-     VALUES (0, NULL, '', ?, NULL, ?, ?, ?, 'processing', ?, ?, ?, ?, ?)`
+        reference_image_urls, reference_video_urls, reference_meta, voice_reference_url, status, task_id, short_film_id, user_id, created_at, updated_at)
+     VALUES (0, NULL, '', ?, ?, ?, ?, ?, ?, ?, ?, 'processing', ?, ?, ?, ?, ?)`
   ).run(
     prompt,
+    film.model ? String(film.model).trim() : null,
     Number(film.duration) || 5,
     film.aspect_ratio || '16:9',
     refs.length ? JSON.stringify(refs) : null,
+    refVideos.length ? JSON.stringify(refVideos) : null,
+    film.ref_meta || null,
+    refAudios[0] || null,
     task.id,
     film.id,
     film.user_id ?? currentUserId(),

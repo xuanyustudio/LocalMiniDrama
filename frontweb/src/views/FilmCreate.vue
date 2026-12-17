@@ -188,11 +188,11 @@
       <!-- 剧本工作台：单卡片 + 选项卡（创作 / 选择） -->
       <section class="section card script-workbench-unified">
         <el-tabs v-model="scriptWorkbenchMode" class="script-workbench-tabs">
-          <el-tab-pane label="创作剧本" name="create">
+          <el-tab-pane :label="'创作' + terms.script" name="create">
             <div class="script-pane-inner">
               <div class="script-sub-block">
-                <h2 class="section-title">故事生成</h2>
-                <p class="section-desc">输入一段故事梗概，AI 帮你扩写成完整剧本，或直接导入小说章节</p>
+                <h2 class="section-title">{{ isShortVideo ? '短片内容生成' : '故事生成' }}</h2>
+                <p class="section-desc">{{ isShortVideo ? '输入短片梗概，AI 帮你扩写成完整短片脚本（钩子→主体→CTA，含台词、动作、运镜描述）' : '输入一段故事梗概，AI 帮你扩写成完整剧本，或直接导入小说章节' }}</p>
                 <el-input
                   v-model="storyInput"
                   type="textarea"
@@ -201,19 +201,34 @@
                   class="story-textarea"
                 />
                 <div class="row gap" style="margin-top: 10px; flex-wrap: wrap;">
-                  <el-select v-model="storyStyle" placeholder="故事风格" clearable style="width: 120px" @change="() => saveProjectSettings(false)">
-                    <el-option label="现代" value="modern" />
-                    <el-option label="古风" value="ancient" />
-                    <el-option label="奇幻" value="fantasy" />
-                    <el-option label="日常" value="daily" />
+                  <el-select
+                    v-model="storyStyle"
+                    :placeholder="isShortVideo ? '叙事语气' : '故事风格'"
+                    clearable
+                    style="width: 120px"
+                    @change="() => saveProjectSettings(false)"
+                  >
+                    <template v-if="isShortVideo">
+                      <el-option label="生活化口语" value="casual" />
+                      <el-option label="专业商务" value="professional" />
+                      <el-option label="幽默有趣" value="humorous" />
+                      <el-option label="热血燃" value="energetic" />
+                      <el-option label="文艺治愈" value="warm" />
+                    </template>
+                    <template v-else>
+                      <el-option label="现代" value="modern" />
+                      <el-option label="古风" value="ancient" />
+                      <el-option label="奇幻" value="fantasy" />
+                      <el-option label="日常" value="daily" />
+                    </template>
                   </el-select>
-                  <el-select v-model="storyType" placeholder="剧本类型" clearable style="width: 120px" @change="() => saveProjectSettings(false)">
+                  <el-select v-if="!isShortVideo" v-model="storyType" placeholder="剧本类型" clearable style="width: 120px" @change="() => saveProjectSettings(false)">
                     <el-option label="剧情" value="drama" />
                     <el-option label="喜剧" value="comedy" />
                     <el-option label="冒险" value="adventure" />
                   </el-select>
                   <div style="display:flex;align-items:center;gap:6px;font-size:13px">
-                    <span>集数</span>
+                    <span>{{ isShortVideo ? '条数' : '集数' }}</span>
                     <el-input-number
                       v-model="storyEpisodeCount"
                       :min="1"
@@ -224,9 +239,9 @@
                     />
                   </div>
                   <el-button type="primary" :loading="isStoryGenRunning" @click="onGenerateStory">
-                    生成剧本
+                    生成{{ terms.script }}
                   </el-button>
-                  <el-button plain @click="showNovelImport = true">
+                  <el-button v-if="!isShortVideo" plain @click="showNovelImport = true">
                     <el-icon><DocumentAdd /></el-icon>
                     导入小说
                   </el-button>
@@ -234,11 +249,11 @@
               </div>
               <div class="script-sub-divider" />
               <div id="anchor-script" class="script-sub-block">
-                <h2 class="section-title">剧本</h2>
+                <h2 class="section-title">{{ terms.script }}</h2>
                 <div class="row gap" style="margin-bottom: 10px; flex-wrap: wrap;">
                   <el-select
                     v-model="selectedEpisodeId"
-                    placeholder="选择集数"
+                    :placeholder="isShortVideo ? '选择条' : '选择集数'"
                     clearable
                     style="width: 130px"
                     :disabled="!dramaId"
@@ -247,20 +262,20 @@
                     <el-option
                       v-for="ep in (store.drama?.episodes || [])"
                       :key="ep.id"
-                      :label="ep.title || '第' + (ep.episode_number || 0) + '集'"
+                      :label="ep.title || '第' + (ep.episode_number || 0) + (isShortVideo ? '条' : '集')"
                       :value="ep.id"
                     />
                   </el-select>
-                  <el-input v-model="scriptTitle" placeholder="集标题" style="width: 150px" />
+                  <el-input v-model="scriptTitle" :placeholder="isShortVideo ? '短片标题' : '集标题'" style="width: 150px" />
                   <el-button v-if="dramaId" style="margin-left: auto" @click="onAddEpisode">
-                    <el-icon><Plus /></el-icon>添加一集
+                    <el-icon><Plus /></el-icon>添加一{{ isShortVideo ? '条' : '集' }}
                   </el-button>
                 </div>
                 <el-input
                   v-model="scriptContent"
                   type="textarea"
                   :rows="8"
-                  placeholder="剧本内容将显示在这里，可直接编辑..."
+                  :placeholder="terms.script + '内容将显示在这里，可直接编辑...'"
                   class="story-textarea"
                 />
                 <div class="row gap" style="margin-top: 8px; flex-wrap: wrap;">
@@ -269,13 +284,13 @@
                     :disabled="!!dramaId && (store.drama?.episodes?.length > 0) && !currentEpisodeId"
                     @click="onGenerateScript"
                   >
-                    保存当前集
+                    {{ isShortVideo ? '保存当前条' : '保存当前集' }}
                   </el-button>
                 </div>
               </div>
             </div>
           </el-tab-pane>
-          <el-tab-pane label="选择剧本" name="select">
+          <el-tab-pane v-if="!isShortVideo" label="选择剧本" name="select">
             <p class="section-desc script-mode-hint">
               从剧本库选择后，仅把「故事梗概」与「各集剧本正文」写入当前工程，不会导入角色、分镜、图片或视频。
             </p>
@@ -384,6 +399,16 @@
             @change="() => saveProjectSettings(true)"
           />
           <el-button
+            v-if="isShortVideo"
+            type="primary"
+            :loading="pipelineRunning || isStoryGenRunning"
+            :disabled="!currentEpisodeId || pipelineRunning"
+            @click="startShortVideoPipeline"
+          >
+            🚀 短片一键成片（含脚本）
+          </el-button>
+          <el-button
+            v-else
             type="primary"
             :loading="pipelineRunning && !pipelinePaused"
             :disabled="!currentEpisodeId || pipelineRunning"
@@ -2638,6 +2663,7 @@ import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Setting, Plus, Minus, Sunny,
 import { useTheme } from '@/composables/useTheme'
 import { useFilmStore } from '@/stores/film'
 import { useGenerationTaskStore, GEN_RESOURCE } from '@/stores/generationTaskStore'
+import { getProjectTerms } from '@/constants/shortVideoPresets'
 import { syncGeneratingSetsFromStore, buildEpisodeContext, buildExtractTaskMeta, isEpisodeExtractRunning } from '@/composables/useGenerationTaskSync'
 import { dramaAPI } from '@/api/drama'
 import { generationAPI } from '@/api/generation'
@@ -2678,6 +2704,10 @@ const route = useRoute()
 const router = useRouter()
 const store = useFilmStore()
 const genStore = useGenerationTaskStore()
+
+// 创意短片模式：术语替换（剧本→短片脚本 等）
+const isShortVideo = computed(() => store.drama?.kind === 'short_video')
+const terms = computed(() => getProjectTerms(store.drama?.kind))
 const { isDark, toggle: toggleTheme } = useTheme()
 const { videoResolution: storeVideoResolution } = storeToRefs(store)
 
@@ -4584,6 +4614,10 @@ async function loadDrama() {
     // 恢复「故事生成」框的梗概（项目 description 存的是故事梗概）
     storyInput.value = (d.description || '').toString().trim()
     storyStyle.value = (d.metadata && d.metadata.story_style) ? d.metadata.story_style : ''
+    // 短片模式使用「叙事语气」选项，旧的短剧故事风格值（现代/古风…）在此无效，清空避免显示异常
+    if (d.kind === 'short_video' && ['modern', 'ancient', 'fantasy', 'daily'].includes(storyStyle.value)) {
+      storyStyle.value = ''
+    }
     storyType.value = d.genre || ''
     generationStyle.value = d.style || ''
     if ((d.style || '') === CUSTOM_STYLE_VALUE) {
@@ -7310,6 +7344,24 @@ async function startOneClickPipeline() {
     pipelineRunning.value = false
     pipelineActiveTasks.clear()
   }
+}
+
+/** 创意短片：一键成片（梗概 → 短片脚本 → 角色/场景/道具 → 分镜 → 图 → 视频） */
+async function startShortVideoPipeline() {
+  if (!isShortVideo.value || !currentEpisodeId.value || pipelineRunning.value) return
+  if (!(scriptContent.value || '').trim()) {
+    if (!(storyInput.value || '').trim()) {
+      ElMessage.warning('请先填写短片梗概')
+      return
+    }
+    ElMessage.info('第一步：生成短片脚本…')
+    await onGenerateStory()
+    if (!(scriptContent.value || '').trim()) {
+      ElMessage.warning('短片脚本生成失败或为空，请检查后重试')
+      return
+    }
+  }
+  await startOneClickPipeline()
 }
 
 async function startTextFrameworkPipeline() {

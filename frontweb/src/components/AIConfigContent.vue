@@ -77,7 +77,9 @@
           >
             <el-table-column v-if="!vendorLock.enabled" type="selection" width="46" />
             <el-table-column prop="name" label="名称" min-width="130" />
-            <el-table-column prop="provider" label="提供商" width="96" />
+            <el-table-column label="提供商" width="120">
+              <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
+            </el-table-column>
             <el-table-column prop="base_url" label="Base URL" min-width="170" show-overflow-tooltip />
             <el-table-column prop="default_model" label="默认模型" min-width="130" show-overflow-tooltip>
               <template #default="{ row }">
@@ -339,6 +341,27 @@
             inactive-text="未确认（全能将降级）"
           />
         </el-form-item>
+        <el-form-item v-if="form.service_type === 'video'">
+          <template #label>
+            <span class="form-label-tip">H3 转义
+              <el-tooltip placement="top" popper-class="cfg-tip-popper">
+                <template #content>
+                  <div class="cfg-tip-content">
+                    开启后，提交给 HAI / MiniMax-H3 的<b>中文</b>提示词会先由文本模型改写为<b>官方英文口径</b>（英文镜头描述：主体→动作→运镜→光线→风格），
+                    <b>&lt;Picture N&gt; / &lt;Video N&gt; / &lt;Audio N&gt;</b> 标签原样保留，对白包成 <b>&lt;d&gt;…&lt;/d&gt;</b> 块。<br>
+                    只对 HAI（MiniMax-H3）协议生效；Seedance 等中文友好的厂商不受影响。已是英文的提示词不会重复改写。
+                  </div>
+                </template>
+                <el-icon class="tip-icon"><QuestionFilled /></el-icon>
+              </el-tooltip>
+            </span>
+          </template>
+          <el-switch
+            v-model="form.h3_escape"
+            active-text="中文提示词自动转 H3 官方英文口径"
+            inactive-text="关闭（原样提交）"
+          />
+        </el-form-item>
         <el-alert
           v-if="form.provider === 'cheap_seedance2'"
           type="success"
@@ -373,7 +396,7 @@
             <el-option label="可灵 Omni-Video（官方 api-beijing / ffir 中转，O1 全能）" value="kling_omni" />
             <el-option label="xAI Grok Imagine（官方 prompt + aspect_ratio，/v1/videos/generations）" value="xai" />
             <el-option label="MiniMax H3（官方 V2：/v2/video_generation，模型 MiniMax-H3）" value="minimax_h3" />
-            <el-option label="私有化 HAI 网关（MinimaxH3ImageEdit 生图 / VideoMinimaxH3I2v 生视频）" value="hai" />
+            <el-option label="H3 私有化（MinimaxH3ImageEdit 生图 / VideoMinimaxH3I2v 生视频）" value="hai" />
             <el-option label="NanoBanana" value="nano_banana" />
           </el-select>
         </el-form-item>
@@ -1286,6 +1309,8 @@ const form = ref({
   is_default: false,
   // 确认该视频配置支持全能模式多图参考（存 settings.supports_universal_omni）
   supports_universal_omni: false,
+  // H3 转义：中文提示词提交 HAI/MiniMax-H3 前转官方英文口径（存 settings.h3_escape）
+  h3_escape: false,
   // 可灵 Omni 官方 AK/SK（存 settings，后端生成 JWT）
   kling_access_key: '',
   kling_secret_key: '',
@@ -1295,6 +1320,13 @@ const form = ref({
   group_id: '',
 })
 const presetModelPick = ref('')
+
+/** 提供商显示名（内部 id 不变，仅替换界面展示） */
+const PROVIDER_DISPLAY = { migu: 'H3 私有化', hai: 'H3 私有化' }
+function providerLabel(p) {
+  const k = String(p || '').toLowerCase()
+  return PROVIDER_DISPLAY[k] || p || ''
+}
 
 const formModelList = computed(() => parseModelText(form.value.modelText))
 
@@ -1415,12 +1447,12 @@ const providerConfigs = {
     { id: 'openai', name: 'OpenAI', models: ['dall-e-3', 'dall-e-2'] },
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
     { id: 'qwen_image', name: '通义千问', models: ['qwen-image-3.0', 'qwen-image-3.0-pro'] },
-    { id: 'migu', name: '私有化 HAI 网关', models: ['MinimaxH3ImageEdit'] },
+    { id: 'migu', name: 'H3 私有化', models: ['MinimaxH3ImageEdit'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] }
   ],
   storyboard_image: [
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
-    { id: 'migu', name: '私有化 HAI 网关', models: ['MinimaxH3ImageEdit'] },
+    { id: 'migu', name: 'H3 私有化', models: ['MinimaxH3ImageEdit'] },
     { id: 'volcengine', name: '火山引擎', models: ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-4-5-251128'] },
     { id: 'kling', name: '可灵 Kling', models: ['kling-image', 'kling-omni-image'] },
     { id: 'nano_banana', name: 'NanoBanana', models: ['nano-banana-2', 'nano-banana-pro', 'nano-banana'] },
@@ -1442,7 +1474,7 @@ const providerConfigs = {
     { id: 'volces', name: '火山引擎', models: ['doubao-seedance-2-0-fast-260128', 'doubao-seedance-2-0-260128', 'doubao-seedance-2-5-260628', 'doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-pro-fast-251015'] },
     // { id: 'chatfire', name: 'Chatfire', models: ['doubao-seedance-1-5-pro-251215', 'doubao-seedance-1-0-lite-i2v-250428', 'doubao-seedance-1-0-lite-t2v-250428', 'doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-pro-fast-251015', 'sora-2', 'sora-2-pro'] },
     { id: 'minimax_h3', name: 'MiniMax H3', models: ['MiniMax-H3'] },
-    { id: 'migu', name: '私有化 HAI 网关', models: ['VideoMinimaxH3I2v'] },
+    { id: 'migu', name: 'H3 私有化', models: ['VideoMinimaxH3I2v'] },
     { id: 'minimax', name: 'MiniMax 海螺', models: ['MiniMax-Hailuo-2.3', 'MiniMax-Hailuo-2.3-Fast', 'MiniMax-Hailuo-02'] },
     { id: 'gemini', name: 'Google Gemini (Veo)', models: ['veo-3.1-generate-preview', 'veo-3.0-generate-preview', 'veo-3.0-fast-generate-preview'] },
     { id: 'dashscope', name: '通义万相', models: ['wan2.6-r2v-flash', 'wan2.6-t2v', 'wan2.2-kf2v-flash', 'wan2.6-i2v-flash', 'wanx2.1-vace-plus'] },
@@ -1916,6 +1948,7 @@ function resetForm() {
     priority: 0,
     is_default: true,  // 新增时默认勾选「设为默认」，便于理解当前会使用哪条配置
     supports_universal_omni: false,
+    h3_escape: false,
     voice_id: '',
     group_id: '',
     kling_access_key: '',
@@ -1942,6 +1975,7 @@ function openEdit(row) {
   let kling_secret_key = ''
   let kling_secret_key_base64 = false
   let supports_universal_omni = false
+  let h3_escape = false
   const deepseekSettings = resolveDeepSeekFormSettings(row)
   if (row.settings) {
     try {
@@ -1960,6 +1994,7 @@ function openEdit(row) {
         if (String(row.provider || '').toLowerCase() === 'cheap_seedance2' && s.supports_universal_omni == null) {
           supports_universal_omni = true
         }
+        h3_escape = !!(s.h3_escape === true || s.h3_escape === 1 || s.h3_escape === 'true')
       }
     } catch (_) {}
   } else if (row.service_type === 'video' && String(row.provider || '').toLowerCase() === 'cheap_seedance2') {
@@ -1981,6 +2016,7 @@ function openEdit(row) {
     priority: row.priority ?? 0,
     is_default: !!row.is_default,
     supports_universal_omni,
+    h3_escape,
     voice_id,
     group_id,
     kling_access_key,
@@ -2028,6 +2064,8 @@ async function submit() {
       }
       if (form.value.supports_universal_omni) baseS.supports_universal_omni = true
       else delete baseS.supports_universal_omni
+      if (form.value.h3_escape) baseS.h3_escape = true
+      else delete baseS.h3_escape
       settings = Object.keys(baseS).length ? JSON.stringify(baseS) : null
     } else if (isDeepSeekOfficialForm.value) {
       const prev = editingId.value ? list.value.find((r) => r.id === editingId.value) : null

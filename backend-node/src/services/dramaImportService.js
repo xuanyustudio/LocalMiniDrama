@@ -123,7 +123,7 @@ function saveExtraImages(storagePath, projectDir, category, files, zipPaths, pre
  * @param {Buffer} zipBuffer
  * @returns {{ drama_id: number, title: string }}
  */
-function importDrama(db, cfg, log, zipBuffer) {
+function importDrama(db, cfg, log, zipBuffer, userId) {
   const storagePath = getStoragePath(cfg);
   const { data, files } = parseZip(zipBuffer);
 
@@ -145,15 +145,16 @@ function importDrama(db, cfg, log, zipBuffer) {
   // 用事务包裹全部写入：任何步骤失败时整体回滚，避免部分导入
   let result;
   const runImport = db.transaction(() => {
-    result = _doImport(db, storagePath, files, data, d, title, metaStr, now, log);
+    result = _doImport(db, storagePath, files, data, d, title, metaStr, now, log, userId);
   });
   runImport();
   return result;
 }
 
-function _doImport(db, storagePath, files, data, d, title, metaStr, now, log) {
+function _doImport(db, storagePath, files, data, d, title, metaStr, now, log, userId) {
 
   // ---- 创建 drama ----
+  // userId 由路由显式传入（multipart 上传会破坏 AsyncLocalStorage 上下文，不能只依赖 currentUserId）
   const { currentUserId } = require('../context/userContext');
   const dramaInfo = db.prepare(
     `INSERT INTO dramas (title, description, genre, style, status, tags, metadata, user_id, created_at, updated_at)
@@ -166,7 +167,7 @@ function _doImport(db, storagePath, files, data, d, title, metaStr, now, log) {
     d.status || 'draft',
     d.tags || null,
     metaStr,
-    currentUserId(),
+    Number(userId) || currentUserId(),
     now,
     now
   );
