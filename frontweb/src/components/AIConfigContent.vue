@@ -365,6 +365,7 @@
             <el-option label="OpenAI 兼容（大多数中转站默认）" value="openai" />
             <el-option label="OpenRouter（统一文本 / 图片 / 视频 / TTS）" value="openrouter" />
             <el-option label="万有引力 API / lxmone.xyz（Seedance 2.5 / 2.0 / Wan 3.0 / MiniMax H3 / GPT-Image-2）" value="wanyou" />
+            <el-option label="ImagineArt（ImagineArt 2.0 图片 / Seedance 2.0 视频，异步轮询）" value="imagineart" />
             <el-option label="火山引擎（豆包 Seedream / Seedance）" value="volcengine" />
             <el-option label="火山即梦 Seedance 全能（方舟多图参考，Seedance 2.0 等）" value="volcengine_omni" />
             <el-option label="通义万象 DashScope" value="dashscope" />
@@ -1461,7 +1462,8 @@ const providerConfigs = {
     { id: 'qwen_image', name: '通义千问', models: ['qwen-image-3.0', 'qwen-image-3.0-pro'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
-    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] },
+    { id: 'imagineart', name: 'ImagineArt', models: ['imagineart-2.0', 'imagineart-1.5-pro', 'imagineart-1.5', 'z-image-turbo'] }
   ],
   storyboard_image: [
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
@@ -1473,7 +1475,8 @@ const providerConfigs = {
     { id: 'openai', name: 'OpenAI', models: ['dall-e-3', 'dall-e-2'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
-    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] },
+    { id: 'imagineart', name: 'ImagineArt', models: ['imagineart-2.0-edit', 'nano-banana-2.1-edit'] }
   ],
   video: [
     {
@@ -1508,6 +1511,7 @@ const providerConfigs = {
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-video-2.5-flash', 'agnes-video-2.5', 'agnes-video-v2.0'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['x-ai/grok-imagine-video-1.5-lite', 'x-ai/grok-imagine-video-1.5', 'google/veo-3.1-lite'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['seedance2.5-720s', 'seedance2.5-480s', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'sd2.0-720p', 'wan3.0-video', 'minimax-h3-8s', 'minimax-h3-15s', 'minimax-h3-30s'] },
+    { id: 'imagineart', name: 'ImagineArt', models: ['seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini'] },
   ],
   tts: [
     { id: 'minimax', name: 'MiniMax T2A', models: ['speech-02-hd', 'speech-02-turbo'] },
@@ -1546,6 +1550,7 @@ const providerProtocolMap = {
   agnes: 'openai',
   openrouter: 'openrouter',
   wanyou: 'wanyou',
+  imagineart: 'imagineart',
   jimeng_ai_api: 'jimeng_ai_api',
   jimeng_material_api: '',
 }
@@ -1575,6 +1580,7 @@ function getBaseUrlForProvider(provider) {
   if (p === 'agnes') return 'https://apihub.agnes-ai.com/v1'
   if (p === 'openrouter') return 'https://openrouter.ai/api/v1'
   if (p === 'wanyou') return 'https://lxmone.xyz/v1'
+  if (p === 'imagineart') return 'https://api.imagine.art/v1'
   return 'https://api.chatfire.site/v1'
 }
 
@@ -1675,6 +1681,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = endpoint
     } else if (proto === 'openrouter' || p === 'openrouter') {
       submitPath = '/images'
+    } else if (proto === 'imagineart' || p === 'imagineart') {
+      submitPath = '/image/generate'
     } else if (proto === 'volcengine' || p === 'volcengine' || p === 'volces') {
       submitPath = '/images/generations'
     } else if (proto === 'dashscope' || p === 'dashscope' || p === 'qwen_image') {
@@ -1717,6 +1725,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = '/videos'
     } else if (proto === 'wanyou' || p === 'wanyou') {
       submitPath = '/videos'
+    } else if (proto === 'imagineart' || p === 'imagineart') {
+      submitPath = '/video/generate'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       submitPath = '/v2/video_generation'
     } else if (proto === 'xai') {
@@ -1763,6 +1773,8 @@ const endpointPreviewInfo = computed(() => {
       queryPath = '/videos/{taskId}'
     } else if (proto === 'wanyou' || p === 'wanyou') {
       queryPath = '/videos/{taskId}'
+    } else if (proto === 'imagineart' || p === 'imagineart') {
+      queryPath = '/generations/{taskId}/status'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       queryPath = '/v2/query/video_generation/{taskId}'
     } else if (proto === 'xai') {

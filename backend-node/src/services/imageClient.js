@@ -10,6 +10,14 @@ const { loadConfig } = require('../config');
 const { postJSONWithTimeout } = require('./aiClient');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { isWanyouConfig, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
+const {
+  isImagineArtConfig,
+  resolveImagineArtImageModel,
+  buildImagineArtImageBody,
+  submitImagineArtGeneration,
+  pollImagineArtGeneration,
+  ensureImagineArtPublicUrl,
+} = require('./imagineartConfig');
 const { flattenModelIds, pickModelId } = require('./modelId');
 const seedance2AssetGuards = require('../utils/seedance2AssetGuards');
 
@@ -94,6 +102,7 @@ function getProxyExpireHours() {
 function inferProtocol(provider, model) {
   const p = String(provider || '').toLowerCase();
   if (p === 'openrouter') return 'openrouter';
+  if (p === 'imagineart') return 'imagineart';
   if (p === 'wanyou') return 'wanyou';
   if (p === 'dashscope' || p === 'qwen_image') return 'dashscope';
   if (p === 'nano_banana') return 'nano_banana';
@@ -230,6 +239,47 @@ async function callOpenRouterImageApi(config, log, opts) {
     return { error: '未返回图片地址' };
   }
   return { image_url: imageUrl };
+}
+
+async function callImagineArtImageApi(config, log, opts) {
+  const { prompt, model, size, image_gen_id, reference_image_urls, files_base_url, storage_local_path } = opts;
+  const rawRefs = Array.isArray(reference_image_urls) ? reference_image_urls.filter(Boolean) : [];
+  const resolvedModel = resolveImagineArtImageModel(model, rawRefs.length > 0);
+  if (!resolvedModel) {
+    return { error: `ImagineArt 模型 ${model} 不支持参考图，请改用 imagineart-2.0-edit` };
+  }
+  try {
+    // imagineart-2.0-edit 的 image_urls 最多 3 张；本地参考图先上传为素材 URL
+    const imageUrls = [];
+    for (const ref of rawRefs.slice(0, 3)) {
+      const resolved = String(ref).trim().startsWith('data:')
+        ? String(ref).trim()
+        : resolveImageRef(ref, files_base_url, storage_local_path);
+      const publicUrl = await ensureImagineArtPublicUrl(config, resolved);
+      if (publicUrl) imageUrls.push(publicUrl);
+    }
+    if (rawRefs.length > 0 && imageUrls.length === 0) {
+      return { error: 'ImagineArt 参考图上传失败，未能生成' };
+    }
+    const body = buildImagineArtImageBody({ model: resolvedModel, prompt, size, imageUrls });
+    log.info('[ImagineArt] Image API request', {
+      model: body.model,
+      image_gen_id,
+      aspect_ratio: body.input.aspect_ratio,
+      ref_count: imageUrls.length,
+    });
+    const submitted = await submitImagineArtGeneration(config, 'image', body);
+    const finished = submitted.status === 'completed'
+      ? submitted
+      : await pollImagineArtGeneration(config, submitted.id, { kind: 'image' });
+    const first = Array.isArray(finished.images) ? finished.images[0] : null;
+    const imageUrl = typeof first === 'string' ? first : (first && first.url);
+    if (!imageUrl) return { error: 'ImagineArt 未返回图片地址' };
+    return { image_url: imageUrl };
+  } catch (e) {
+    log.error('[ImagineArt] Image API failed', { image_gen_id, error: e.message });
+    return { error: e.message };
+  }
 }
 
 /**
@@ -1777,7 +1827,9 @@ async function callImageApi(db, log, opts) {
   const protocol = (config.api_protocol || '').toLowerCase()
     || (isOpenRouterConfig(config) && !config.api_protocol
       ? 'openrouter'
-      : (isWanyouConfig(config) && !config.api_protocol ? 'wanyou' : inferProtocol(provider, model)));
+      : (isImagineArtConfig(config) && !config.api_protocol
+        ? 'imagineart'
+        : (isWanyouConfig(config) && !config.api_protocol ? 'wanyou' : inferProtocol(provider, model))));
 
   // ── 参考图标签注入：为所有非 Gemini 模型将标签注入 prompt 文本 ─────────────────────────────
   // Gemini 通过 parts 结构处理（interleaved text+image），不需要文字注入。
@@ -1821,6 +1873,18 @@ async function callImageApi(db, log, opts) {
 
   if (protocol === 'openrouter') {
     return callOpenRouterImageApi(config, log, {
+      prompt: effectivePrompt,
+      model,
+      size,
+      image_gen_id,
+      reference_image_urls: opts.reference_image_urls,
+      files_base_url: opts.files_base_url,
+      storage_local_path: opts.storage_local_path,
+    });
+  }
+
+  if (protocol === 'imagineart') {
+    return callImagineArtImageApi(config, log, {
       prompt: effectivePrompt,
       model,
       size,
@@ -2251,6 +2315,10 @@ function getStoryboardReferenceLimits(config, modelName) {
   if (protocol === 'kling') {
     return { total: 1, maxCharacters: 1, maxObjects: 1 };
   }
+  if (protocol === 'imagineart') {
+    // imagineart-2.0-edit 的 image_urls 上限为 3 张
+    return { total: 3, maxCharacters: 3, maxObjects: 3 };
+  }
   return { total: 4, maxCharacters: 3, maxObjects: 4 };
 }
 
@@ -2324,5 +2392,6 @@ module.exports = {
   mapOpenRouterImageAspectRatio,
   buildOpenRouterImageBody,
   callOpenRouterImageApi,
+  callImagineArtImageApi,
   callWanyouImageApi,
 };
