@@ -25,6 +25,7 @@ function parseJsonColumn(value) {
 }
 
 function createDrama(db, log, req) {
+  const userId = Number(req.user_id) || null;
   const now = new Date().toISOString();
   let meta = {};
   if (req.metadata) {
@@ -42,8 +43,8 @@ function createDrama(db, log, req) {
   }
   const metadataStr = Object.keys(meta).length ? JSON.stringify(meta) : null;
   const stmt = db.prepare(`
-    INSERT INTO dramas (title, description, genre, style, metadata, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)
+    INSERT INTO dramas (title, description, genre, style, metadata, status, user_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)
   `);
   const info = stmt.run(
     req.title || '',
@@ -51,11 +52,12 @@ function createDrama(db, log, req) {
     req.genre || null,
     req.style || 'realistic',
     metadataStr,
+    userId,
     now,
     now
   );
   const id = info.lastInsertRowid;
-  log.info('Drama created', { drama_id: id });
+  log.info('Drama created', { drama_id: id, user_id: userId });
   return getDramaById(db, id);
 }
 
@@ -167,6 +169,10 @@ function getDrama(db, dramaId, baseUrl) {
 function listDramas(db, query) {
   let sql = 'FROM dramas WHERE deleted_at IS NULL';
   const params = [];
+  if (query.user_id) {
+    sql += ' AND user_id = ?';
+    params.push(Number(query.user_id));
+  }
   if (query.status) {
     sql += ' AND status = ?';
     params.push(query.status);

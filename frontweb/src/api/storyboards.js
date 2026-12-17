@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { getToken } from '@/utils/auth'
 
 /**
  * @param {string} url
@@ -9,7 +10,7 @@ import request from '@/utils/request'
 function postUniversalSegmentNdjsonStream(url, body, onDelta) {
   return fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', Authorization: `Bearer ${getToken()}` },
     body: JSON.stringify(body || {}),
   }).then(async (res) => {
     if (!res.ok) {

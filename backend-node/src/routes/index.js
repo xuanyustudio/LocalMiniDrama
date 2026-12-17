@@ -24,6 +24,17 @@ const sceneModelMapRoutes = require('./sceneModelMap');
 
 function setupRouter(cfg, db, log) {
   const r = express.Router();
+
+  // ---------- 认证（登录接口免鉴权，其余接口全部要求登录，用户之间数据隔离） ----------
+  const auth = require('./auth')(db, log);
+  const { authRequired, requireAdmin, checkOwnership } = require('../middleware/auth').create(db, cfg, log);
+  r.post('/auth/login', auth.login);
+  r.get('/auth/me', authRequired, auth.me);
+  r.use(authRequired);
+  r.use('/admin', requireAdmin);
+  r.get('/admin/users', auth.listUsers);
+  r.post('/admin/users', auth.createUser);
+
   const drama = dramaRoutes(db, cfg, log);
   const task = taskRoutes(db, log);
   const settings = settingsRoutes(db, cfg, log);
@@ -53,7 +64,7 @@ function setupRouter(cfg, db, log) {
   r.post('/dramas', drama.createDrama);
   r.get('/dramas/stats', drama.getDramaStats);
   // 导出/导入（放在 :id 路由前，避免被 :id 捕获）
-  r.get('/dramas/:id/export', drama.exportDrama);
+  r.get('/dramas/:id/export', checkOwnership('dramas'), drama.exportDrama);
   const multer = require('multer');
   const importUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 500 * 1024 * 1024 } });
   r.post('/dramas/import', importUpload.single('file'), drama.importDrama);
@@ -79,16 +90,16 @@ function setupRouter(cfg, db, log) {
   });
   r.get('/dramas/examples', drama.listExamples);
   r.post('/dramas/import-example', drama.importExample);
-  r.put('/dramas/:id/outline', drama.saveOutline);
-  r.get('/dramas/:id/characters', drama.getCharacters);
-  r.put('/dramas/:id/characters', drama.saveCharacters);
-  r.put('/dramas/:id/episodes', drama.saveEpisodes);
-  r.put('/dramas/:id/progress', drama.saveProgress);
-  r.put('/dramas/:id/canvas-layout', drama.saveCanvasLayout);
-  r.get('/dramas/:id/props', drama.listProps);
-  r.get('/dramas/:id', drama.getDrama);
-  r.put('/dramas/:id', drama.updateDrama);
-  r.delete('/dramas/:id', drama.deleteDrama);
+  r.put('/dramas/:id/outline', checkOwnership('dramas'), drama.saveOutline);
+  r.get('/dramas/:id/characters', checkOwnership('dramas'), drama.getCharacters);
+  r.put('/dramas/:id/characters', checkOwnership('dramas'), drama.saveCharacters);
+  r.put('/dramas/:id/episodes', checkOwnership('dramas'), drama.saveEpisodes);
+  r.put('/dramas/:id/progress', checkOwnership('dramas'), drama.saveProgress);
+  r.put('/dramas/:id/canvas-layout', checkOwnership('dramas'), drama.saveCanvasLayout);
+  r.get('/dramas/:id/props', checkOwnership('dramas'), drama.listProps);
+  r.get('/dramas/:id', checkOwnership('dramas'), drama.getDrama);
+  r.put('/dramas/:id', checkOwnership('dramas'), drama.updateDrama);
+  r.delete('/dramas/:id', checkOwnership('dramas'), drama.deleteDrama);
 
   // ---------- ai-configs ----------
   r.get('/ai-configs', aiConfig.list);
@@ -141,23 +152,23 @@ function setupRouter(cfg, db, log) {
   // ---------- character-library ----------
   r.get('/character-library', charLibrary.list);
   r.post('/character-library', charLibrary.create);
-  r.get('/character-library/:id', charLibrary.get);
-  r.put('/character-library/:id', charLibrary.update);
-  r.delete('/character-library/:id', charLibrary.delete);
+  r.get('/character-library/:id', checkOwnership('character_libraries'), charLibrary.get);
+  r.put('/character-library/:id', checkOwnership('character_libraries'), charLibrary.update);
+  r.delete('/character-library/:id', checkOwnership('character_libraries'), charLibrary.delete);
 
   // ---------- scene-library ----------
   r.get('/scene-library', sceneLibrary.list);
   r.post('/scene-library', sceneLibrary.create);
-  r.get('/scene-library/:id', sceneLibrary.get);
-  r.put('/scene-library/:id', sceneLibrary.update);
-  r.delete('/scene-library/:id', sceneLibrary.delete);
+  r.get('/scene-library/:id', checkOwnership('scene_libraries'), sceneLibrary.get);
+  r.put('/scene-library/:id', checkOwnership('scene_libraries'), sceneLibrary.update);
+  r.delete('/scene-library/:id', checkOwnership('scene_libraries'), sceneLibrary.delete);
 
   // ---------- prop-library ----------
   r.get('/prop-library', propLibrary.list);
   r.post('/prop-library', propLibrary.create);
-  r.get('/prop-library/:id', propLibrary.get);
-  r.put('/prop-library/:id', propLibrary.update);
-  r.delete('/prop-library/:id', propLibrary.delete);
+  r.get('/prop-library/:id', checkOwnership('prop_libraries'), propLibrary.get);
+  r.put('/prop-library/:id', checkOwnership('prop_libraries'), propLibrary.update);
+  r.delete('/prop-library/:id', checkOwnership('prop_libraries'), propLibrary.delete);
 
   // ---------- characters ----------
   r.get('/characters/:id', characters.getOne);
@@ -245,17 +256,35 @@ function setupRouter(cfg, db, log) {
   r.post('/images/episode/:episode_id/batch', images.episodeBatch);
   r.post('/images/scene/:scene_id', images.scene);
   r.post('/images/upload', images.upload);
-  r.get('/images/:id', images.get);
-  r.delete('/images/:id', images.delete);
+  r.get('/images/:id', checkOwnership('image_generations'), images.get);
+  r.delete('/images/:id', checkOwnership('image_generations'), images.delete);
 
   // ---------- videos ----------
   r.get('/videos', videos.list);
   r.post('/videos', videos.create);
   r.post('/videos/image/:image_gen_id', videos.fromImage);
   r.post('/videos/episode/:episode_id/batch', videos.episodeBatch);
-  r.post('/videos/:id/resume-poll', videos.resumePoll);
-  r.get('/videos/:id', videos.get);
-  r.delete('/videos/:id', videos.delete);
+  r.post('/videos/:id/resume-poll', checkOwnership('video_generations'), videos.resumePoll);
+  r.get('/videos/:id', checkOwnership('video_generations'), videos.get);
+  r.delete('/videos/:id', checkOwnership('video_generations'), videos.delete);
+
+  // ---------- short-films（短片项目：文本+参考图直接生成视频，复用 video_generations 链路） ----------
+  const shortFilmRoutes = require('./shortFilms');
+  const shortFilms = shortFilmRoutes(db, cfg, log);
+  r.get('/short-films', shortFilms.list);
+  r.post('/short-films', uploadModule.upload.array('files', 9), shortFilms.create);
+  r.get('/short-films/:id', checkOwnership('short_films'), shortFilms.get);
+  r.post('/short-films/:id/generate', checkOwnership('short_films'), shortFilms.generate);
+  r.delete('/short-films/:id', checkOwnership('short_films'), shortFilms.delete);
+
+  // ---------- templates（首页推荐模板：列表全员可见，增删改仅管理员） ----------
+  const templateRoutes = require('./templates');
+  const templates = templateRoutes(db, cfg, log);
+  r.get('/templates', templates.list);
+  r.post('/admin/templates/upload', templates.upload);
+  r.post('/admin/templates', templates.create);
+  r.put('/admin/templates/:id', templates.update);
+  r.delete('/admin/templates/:id', templates.delete);
 
   // ---------- video-merges ----------
   r.get('/video-merges', videoMerges.list);
@@ -268,9 +297,9 @@ function setupRouter(cfg, db, log) {
   r.post('/assets', assets.create);
   r.post('/assets/import/image/:image_gen_id', assets.importImage);
   r.post('/assets/import/video/:video_gen_id', assets.importVideo);
-  r.get('/assets/:id', assets.get);
-  r.put('/assets/:id', assets.update);
-  r.delete('/assets/:id', assets.delete);
+  r.get('/assets/:id', checkOwnership('assets'), assets.get);
+  r.put('/assets/:id', checkOwnership('assets'), assets.update);
+  r.delete('/assets/:id', checkOwnership('assets'), assets.delete);
 
   // ---------- storyboards ----------
   r.get('/storyboards/episode/:episode_id/generate', storyboards.episodeStoryboardsGenerate);

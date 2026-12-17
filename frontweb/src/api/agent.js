@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import { parseSseBlock } from '@/utils/agentStream'
+import { getToken } from '@/utils/auth'
 
 async function readError(response) {
   try {
@@ -13,7 +14,7 @@ async function readError(response) {
 export async function streamAgent(path, body, onEvent) {
   const response = await fetch(`/api/v1${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
     body: JSON.stringify(body),
   })
   if (!response.ok) throw new Error(await readError(response))

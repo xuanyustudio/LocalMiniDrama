@@ -1,10 +1,18 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { getToken, clearAuth } from './auth'
 
 const request = axios.create({
   baseURL: '/api/v1',
   timeout: 600000,
   headers: { 'Content-Type': 'application/json' }
+})
+
+// 所有请求自动携带登录态
+request.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
 })
 
 request.interceptors.response.use(
@@ -22,6 +30,15 @@ request.interceptors.response.use(
   (error) => {
     // 提取后端实际错误信息（优先 API 返回的 message，而非 axios 通用 "status code 500"）
     const backendMsg = error.response?.data?.error?.message
+    // 登录态失效：清除并跳回登录页（登录接口本身的 401 不跳转）
+    if (
+      error.response?.status === 401 &&
+      !String(error.config?.url || '').includes('/auth/login') &&
+      window.location.pathname !== '/login'
+    ) {
+      clearAuth()
+      window.location.href = '/login'
+    }
     const msg = backendMsg || error.message || '网络错误'
     ElMessage.error(msg)
     // 将真实错误信息写回 message，使组件 catch 块可直接用 e.message 获取可读内容

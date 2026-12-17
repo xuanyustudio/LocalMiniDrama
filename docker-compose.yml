@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    image: localminidrama:latest
+    container_name: localminidrama
+    ports:
+      - "5679:5679"
+    volumes:
+      # SQLite 数据库 + 生成的图片/视频统一落在宿主机 ./docker-data（首次启动自动建库并播种默认厂商配置）
+      - ./docker-data:/app/backend-node/data
+    environment:
+      PORT: "5679"
+      # 换 Key / 网关地址时在此覆盖（优先级高于镜像内置默认值；不设置则用内置默认）
+      # HAI_API_KEY: ""
+      # HAI_API_BASE: ""
+      # 上云后把公网域名写进 backend-node/configs/config.yaml 的 storage.base_url，
+      # 否则库里存的媒体外链仍是 http://localhost:5679/static/...
+    restart: unless-stopped

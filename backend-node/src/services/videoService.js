@@ -22,9 +22,18 @@ function setVideoGenFailed(db, videoGenId, errorMsg, now) {
   }
 }
 
+const { currentUserId } = require('../context/userContext');
+
 function list(db, query) {
   let sql = 'FROM video_generations WHERE deleted_at IS NULL';
   const params = [];
+  {
+    const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+    if (Number.isFinite(uidRaw) && uidRaw > 0) {
+      sql += ' AND user_id = ?';
+      params.push(uidRaw);
+    }
+  }
   if (query.drama_id) {
     sql += ' AND drama_id = ?';
     params.push(query.drama_id);

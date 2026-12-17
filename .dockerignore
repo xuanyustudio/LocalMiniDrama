@@ -1,0 +1,36 @@
+# 版本库与本地工具数据
+.git
+.gitignore
+.codebuddy
+.idea
+.vscode
+.claude
+
+# 依赖与构建产物（容器内重新安装/构建）
+**/node_modules
+frontweb/dist
+backend-node/deploy-pack
+build
+build_edu
+
+# 运行时数据（含数据库与上传产物，绝不打入镜像）
+backend-node/data
+docker-data
+docker-data-test
+
+# Windows 版 ffmpeg（Linux 容器内改用 apt 安装的 ffmpeg）
+backend-node/tools
+
+# 临时脚本与日志
+backend-node/tmp-*.js
+*.log
+
+# 与镜像无关的大目录
+desktop
+docs
+项目截图
+参考前端
+各大平台中转站配置
+example_drama
+openclaw-skill
+frontweb-edu

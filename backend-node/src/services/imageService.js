@@ -1,6 +1,15 @@
+const { currentUserId } = require('../context/userContext');
+
 function list(db, query) {
   let sql = 'FROM image_generations WHERE deleted_at IS NULL';
   const params = [];
+  {
+    const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+    if (Number.isFinite(uidRaw) && uidRaw > 0) {
+      sql += ' AND user_id = ?';
+      params.push(uidRaw);
+    }
+  }
   if (query.drama_id) {
     sql += ' AND drama_id = ?';
     params.push(query.drama_id);
@@ -149,8 +158,8 @@ async function splitQuadGridToImages(db, log, originalRow, absLocalPath, storage
           : null;
         // 插入 image_generation 记录（status=completed，直接可用）
         db.prepare(
-          `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, character_id, provider, prompt, model, frame_type, image_url, local_path, status, created_at, updated_at, completed_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?)`
+          `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, character_id, provider, prompt, model, frame_type, image_url, local_path, status, user_id, created_at, updated_at, completed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?)`
         ).run(
           originalRow.storyboard_id ?? null,
           originalRow.drama_id ?? 0,
@@ -162,6 +171,7 @@ async function splitQuadGridToImages(db, log, originalRow, absLocalPath, storage
           `quad_panel_${q.idx}`,
           panelImageUrl,
           relPanelPath,
+          originalRow.user_id ?? currentUserId(),
           now, now, now
         );
         log.info(`[四宫格拆分] 面板 ${q.idx}(${labels[q.idx]}) 已保存`, { rel_path: relPanelPath });
@@ -363,8 +373,8 @@ async function splitNineGridToImages(db, log, originalRow, absLocalPath, storage
         fs.writeFileSync(absPanelPath, panelBuf);
         const panelImageUrl = imageUrl_ ? imageUrl_.replace(/[^/\\]+$/, panelFilename) : null;
         db.prepare(
-          `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, provider, prompt, model, frame_type, image_url, local_path, status, created_at, updated_at, completed_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?)`
+          `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, provider, prompt, model, frame_type, image_url, local_path, status, user_id, created_at, updated_at, completed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?)`
         ).run(
           originalRow.storyboard_id ?? null,
           originalRow.drama_id ?? 0,
@@ -375,6 +385,7 @@ async function splitNineGridToImages(db, log, originalRow, absLocalPath, storage
           `nine_panel_${c.idx}`,
           panelImageUrl,
           relPanelPath,
+          originalRow.user_id ?? currentUserId(),
           now, now, now
         );
         log.info(`[九宫格拆分] 面板 ${c.idx}(${labels[c.idx]}) 已保存`, { rel_path: relPanelPath });
@@ -554,8 +565,8 @@ function create(db, log, req) {
   }
   const useFirstFrameLayoutLock = resolveUseFirstFrameLayoutLock(req, frameType);
   const info = db.prepare(
-    `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, provider, prompt, negative_prompt, model, frame_type, reference_images, use_first_frame_layout_lock, size, status, task_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`
+    `INSERT INTO image_generations (storyboard_id, drama_id, scene_id, provider, prompt, negative_prompt, model, frame_type, reference_images, use_first_frame_layout_lock, size, status, task_id, user_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`
   ).run(
     req.storyboard_id ?? null,
     Number(req.drama_id) || 0,
@@ -569,6 +580,7 @@ function create(db, log, req) {
     useFirstFrameLayoutLock,
     reqSize,
     taskId,
+    currentUserId(),
     now,
     now
   );
@@ -1587,8 +1599,8 @@ function upload(db, log, req) {
   const now = new Date().toISOString();
   const frameType = req.frame_type ?? null;
   const info = db.prepare(
-    `INSERT INTO image_generations (storyboard_id, drama_id, provider, prompt, image_url, local_path, frame_type, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)`
+    `INSERT INTO image_generations (storyboard_id, drama_id, provider, prompt, image_url, local_path, frame_type, status, user_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?)`
   ).run(
     req.storyboard_id ?? null,
     Number(req.drama_id) || 0,
@@ -1597,6 +1609,7 @@ function upload(db, log, req) {
     req.image_url || '',
     req.local_path ?? null,
     frameType,
+    currentUserId(),
     now,
     now
   );

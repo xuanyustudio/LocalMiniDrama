@@ -10,6 +10,7 @@ function createDrama(db, log) {
     if (!body.title || String(body.title).trim() === '') {
       return response.badRequest(res, '标题不能为空');
     }
+    body.user_id = req.user?.id ?? null;
     try {
       const drama = dramaService.createDrama(db, log, body);
       response.created(res, drama);
@@ -42,6 +43,7 @@ function listDramas(db, log) {
         status,
         genre,
         keyword,
+        user_id: req.user?.id,
       });
       response.successWithPagination(res, dramas, total, p, ps);
     } catch (err) {

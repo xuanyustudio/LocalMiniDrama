@@ -1,55 +1,187 @@
 <template>
   <div class="film-list">
-    <header class="header">
-      <div class="header-inner">
-        <h1 class="logo">
-          <span class="logo-main">本地短剧助手</span>
-          <span class="logo-sub">LocalMiniDrama</span>
-        </h1>
-        <!-- 公共资源库（左侧，靛紫调） -->
-        <div class="header-library">
-          <el-button class="btn-library" @click="showCharLibrary = true">
-            <el-icon><User /></el-icon>素材角色
-          </el-button>
-          <el-button class="btn-library" @click="showSceneLibrary = true">
-            <el-icon><PictureFilled /></el-icon>素材场景
-          </el-button>
-          <el-button class="btn-library" @click="showPropLibrary = true">
-            <el-icon><Box /></el-icon>素材道具
-          </el-button>
+    <aside class="sidebar">
+      <div class="side-brand">
+        <span class="side-brand-main">短片创作平台</span>
+        <span class="side-brand-sub">LocalMiniDrama</span>
+      </div>
+      <button class="side-new" @click="goNewProject">
+        <el-icon><Plus /></el-icon>
+        <span>新建项目</span>
+      </button>
+      <nav class="side-nav">
+        <button
+          v-for="item in sideNav"
+          :key="item.key"
+          class="side-item"
+          :class="{ active: mainView === item.key }"
+          @click="switchView(item.key)"
+        >
+          <el-icon><component :is="item.icon" /></el-icon>
+          <span>{{ item.label }}</span>
+        </button>
+      </nav>
+      <div class="side-footer">
+        <div v-if="user" class="side-user">
+          <div class="side-user-name">{{ user.display_name || user.username }}</div>
+          <div class="side-user-org">{{ user.org_code ? '企业：' + user.org_code : '平台账号' }}</div>
         </div>
-        <!-- 右侧操作区 -->
-        <div class="header-actions">
-          <!-- 暂时隐藏，功能待完善 -->
-          <!-- <el-button class="btn-library" title="自由创作" @click="$router.push('/free-create')">
-            <el-icon><MagicStick /></el-icon>自由创作
+        <button class="side-logout" @click="onLogout">退出登录</button>
+      </div>
+    </aside>
+
+    <div class="layout-main">
+      <header class="topbar">
+        <div class="crumb">工作台 <span class="crumb-sep">/</span> {{ viewTitle }}</div>
+        <div class="topbar-actions">
+          <el-button v-if="user && user.role === 'admin'" class="topbar-btn" @click="$router.push('/admin-templates')">
+            <el-icon><MagicStick /></el-icon>模板管理
           </el-button>
-          <el-button class="btn-library" title="媒体素材库" @click="$router.push('/media-library')">
-            <el-icon><Files /></el-icon>素材库
-          </el-button> -->
-          <el-button v-if="!vendorLockEnabled" class="btn-wechat" title="扫码联系作者" @click="showWechat = true">
-            <el-icon><ChatDotSquare /></el-icon>微信我
+          <el-button v-if="user && user.role === 'admin'" class="topbar-btn" @click="$router.push('/admin-users')">
+            <el-icon><User /></el-icon>用户管理
           </el-button>
-          <el-button class="btn-theme" :title="isDark ? '切换到浅色模式' : '切换到暗色模式'" @click="toggleTheme">
+          <el-button class="topbar-btn" :title="isDark ? '切换到浅色模式' : '切换到暗色模式'" @click="toggleTheme">
             <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
-            {{ isDark ? '浅色' : '暗色' }}
           </el-button>
-          <el-button class="btn-settings" @click="showAiConfigDialog = true">
+          <el-button class="topbar-btn" @click="showAiConfigDialog = true">
             <el-icon><Setting /></el-icon>AI配置
           </el-button>
-          <el-button class="btn-import" :loading="importing" @click="triggerImport">
-            <el-icon><Upload /></el-icon>导入项目
-          </el-button>
-          <input ref="importFileInput" type="file" accept=".zip" style="display:none" @change="onImportFile" />
-          <el-button type="primary" class="btn-new" @click="goNewProject">
-            <el-icon><Plus /></el-icon>新建项目
-          </el-button>
+          <div v-if="user" class="user-chip" :title="user.org_code ? '企业：' + user.org_code : '平台账号'">
+            <el-icon><User /></el-icon>{{ user.display_name || user.username }}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <main class="main">
-      <div v-loading="loading" class="projects-wrap">
+      <main class="main">
+        <!-- 首页：创作入口 + 短片作品画廊 -->
+        <section v-show="mainView === 'home'" class="view">
+          <div class="hero-create">
+            <div class="hero-inner">
+              <div class="hero-mode-tabs">
+                <button class="hero-tab" :class="{ active: heroMode === 'image' }" @click="switchHeroMode('image')">图片</button>
+                <button class="hero-tab" :class="{ active: heroMode === 'video' }" @click="switchHeroMode('video')">视频</button>
+              </div>
+              <div class="hero-card">
+                <textarea
+                  v-model="heroPrompt"
+                  class="hero-input"
+                  rows="3"
+                  :placeholder="heroMode === 'image' ? '描述想要的图片效果，可上传参考图，或从下方模板「制作同款」' : '输入想法、上传参考图，一键生成短片'"
+                  :disabled="creatingShortFilm || imageGenBusy"
+                  @keydown="onHeroKeydown"
+                ></textarea>
+                <div v-if="heroFilePreviews.length" class="hero-previews">
+                  <div v-for="(p, i) in heroFilePreviews" :key="i" class="hero-preview-item">
+                    <img :src="p" alt="参考图" />
+                    <el-icon class="hero-preview-remove" @click="removeHeroFile(i)"><Delete /></el-icon>
+                  </div>
+                </div>
+                <div v-if="heroRefUrls.length" class="hero-previews">
+                  <div v-for="(u, i) in heroRefUrls" :key="'u' + i" class="hero-preview-item">
+                    <img :src="u" alt="模板参考图" />
+                    <el-icon class="hero-preview-remove" @click="heroRefUrls.splice(i, 1)"><Delete /></el-icon>
+                  </div>
+                </div>
+                <div class="hero-toolbar">
+                  <div class="hero-toolbar-left">
+                    <el-upload :show-file-list="false" :auto-upload="false" accept="image/*" multiple :on-change="onHeroFilesChange">
+                      <el-button size="small" class="hero-tool-btn" :disabled="heroBusy">
+                        <el-icon><Plus /></el-icon>参考图{{ heroFiles.length ? ` ${heroFiles.length}/9` : '' }}
+                      </el-button>
+                    </el-upload>
+                    <template v-if="heroMode === 'video'">
+                      <el-select v-model="heroDuration" size="small" class="hero-select" :disabled="heroBusy">
+                        <el-option label="5 秒" :value="5" />
+                        <el-option label="10 秒" :value="10" />
+                      </el-select>
+                      <el-select v-model="heroRatio" size="small" class="hero-select" :disabled="heroBusy">
+                        <el-option label="16:9" value="16:9" />
+                        <el-option label="9:16" value="9:16" />
+                        <el-option label="1:1" value="1:1" />
+                      </el-select>
+                    </template>
+                    <el-select v-else v-model="heroImageRatio" size="small" class="hero-select" :disabled="heroBusy">
+                      <el-option label="1:1" value="1:1" />
+                      <el-option label="16:9" value="16:9" />
+                      <el-option label="9:16" value="9:16" />
+                    </el-select>
+                  </div>
+                  <el-button type="primary" round class="hero-send" :loading="heroBusy" @click="onHeroSubmit">
+                    {{ heroMode === 'image' ? '生成图片' : '生成短片' }}
+                  </el-button>
+                </div>
+              </div>
+              <div class="hero-chips">
+                <span class="hero-chip" v-for="c in currentChips" :key="c" @click="heroPrompt = c">{{ c }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 推荐模板区 -->
+          <div class="tpl-section">
+            <div class="tpl-cats">
+              <button class="tpl-cat" :class="{ active: templateFilter === 'all' }" @click="templateFilter = 'all'">全部</button>
+              <button class="tpl-cat" v-for="c in templateCats" :key="c" :class="{ active: templateFilter === c }" @click="templateFilter = c">{{ c }}</button>
+            </div>
+            <div v-loading="templatesLoading" class="tpl-grid">
+              <div v-for="t in visibleTemplates" :key="t.id" class="tpl-card" @click="applyTemplate(t)">
+                <div class="tpl-cover">
+                  <img v-if="t.display_image" :src="t.display_image" alt="" />
+                  <video v-else-if="t.display_video" :src="t.display_video" muted preload="metadata"></video>
+                  <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
+                  <span class="tpl-type" :class="t.type">{{ t.type === 'image' ? '图片' : '视频' }}</span>
+                  <div class="tpl-overlay">
+                    <button v-if="hasEffects(t)" class="tpl-view" @click.stop="openEffects(t)">查看效果</button>
+                    <button class="tpl-make" @click.stop="applyTemplate(t)">制作同款</button>
+                  </div>
+                </div>
+                <p class="tpl-title">{{ t.title }}</p>
+              </div>
+              <div v-if="!templatesLoading && visibleTemplates.length === 0" class="tpl-empty">
+                暂无{{ heroMode === 'image' ? '图片' : '视频' }}模板
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 创意短片视图 -->
+        <section v-show="mainView === 'shorts'" class="view">
+          <div class="view-head"><h2 class="view-title">创意短片</h2></div>
+          <ShortFilmGrid
+            :films="shortFilms"
+            :loading="shortFilmsLoading"
+            empty-text="还没有短片项目，回到首页开始创作"
+            @open="openShortFilm"
+            @del="onDeleteShortFilm"
+          />
+        </section>
+
+        <!-- 资源视图 -->
+        <section v-show="mainView === 'resources'" class="view">
+          <div class="view-head"><h2 class="view-title">资源</h2></div>
+          <div class="res-grid">
+            <div class="res-card" @click="showCharLibrary = true">
+              <el-icon class="res-icon"><User /></el-icon>
+              <h3 class="res-title">素材角色</h3>
+              <p class="res-desc">公共角色素材库</p>
+            </div>
+            <div class="res-card" @click="showSceneLibrary = true">
+              <el-icon class="res-icon"><PictureFilled /></el-icon>
+              <h3 class="res-title">素材场景</h3>
+              <p class="res-desc">公共场景素材库</p>
+            </div>
+            <div class="res-card" @click="showPropLibrary = true">
+              <el-icon class="res-icon"><Box /></el-icon>
+              <h3 class="res-title">素材道具</h3>
+              <p class="res-desc">公共道具素材库</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 短剧视图 -->
+        <section v-show="mainView === 'dramas'" class="view">
+          <div class="view-head"><h2 class="view-title">短剧</h2></div>
+          <div v-loading="loading" class="projects-wrap">
         <div class="project-grid">
           <!-- 操作卡片：始终作为第一个格子 -->
           <div class="project-card action-card">
@@ -110,7 +242,83 @@
           </div>
         </div>
       </div>
-    </main>
+      </section>
+
+        <!-- 项目汇总视图 -->
+        <section v-show="mainView === 'projects'" class="view">
+          <div class="view-head"><h2 class="view-title">短片项目</h2></div>
+          <ShortFilmGrid
+            :films="shortFilms"
+            :loading="shortFilmsLoading"
+            empty-text="还没有短片项目，回到首页开始创作"
+            @open="openShortFilm"
+            @del="onDeleteShortFilm"
+          />
+          <div class="view-head"><h2 class="view-title">短剧项目</h2></div>
+          <div v-loading="loading" class="projects-wrap">
+            <div class="project-grid">
+              <!-- 操作卡片：始终作为第一个格子 -->
+              <div class="project-card action-card">
+                <div class="action-card-inner">
+                  <h3 class="action-card-title">快速开始</h3>
+                  <div class="action-card-buttons">
+                    <el-button type="primary" size="large" class="action-btn action-btn-new" @click="goNewProject">
+                      <el-icon><Plus /></el-icon>新建短剧项目
+                    </el-button>
+                    <el-button size="large" class="action-btn action-btn-import" :loading="importing" @click="triggerImport">
+                      <el-icon><Upload /></el-icon>导入短剧项目
+                    </el-button>
+                  </div>
+                  <div v-if="exampleList.length > 0" class="action-card-example">
+                    <div class="example-hint">
+                      <el-icon class="example-hint-icon"><QuestionFilled /></el-icon>
+                      <span class="example-hint-text">新手？试试导入示例项目快速体验</span>
+                    </div>
+                    <div class="example-list">
+                      <el-button
+                        v-for="ex in exampleList"
+                        :key="ex.filename"
+                        size="small"
+                        class="example-btn"
+                        :loading="importingExample === ex.filename"
+                        @click="onImportExample(ex)"
+                      >
+                        <el-icon><FolderOpened /></el-icon>{{ ex.name }}
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div
+                v-for="d in dramas"
+                :key="d.id"
+                class="project-card"
+                @click="openProject(d.id)"
+              >
+                <div class="project-card-actions" @click.stop>
+                  <el-button size="small" circle :icon="Download" title="导出项目" :loading="exportingId === d.id" @click="onExport(d)" />
+                  <el-button size="small" circle :icon="Edit" title="编辑" @click="openEditDialog(d)" />
+                  <el-button size="small" type="danger" plain circle :icon="Delete" title="删除" @click="onDelete(d)" />
+                </div>
+                <div class="project-card-body">
+                  <h3 class="project-title">{{ d.title || '未命名项目' }}</h3>
+                  <p class="project-desc">{{ d.description || '暂无描述' }}</p>
+                  <div class="project-badges">
+                    <span class="badge badge-status" :class="'badge-status--' + (d.status || 'draft')">{{ formatStatus(d.status) }}</span>
+                    <span v-if="d.episodes?.length" class="badge badge-episodes">{{ d.episodes.length }} 集</span>
+                    <span v-if="totalStoryboards(d) > 0" class="badge badge-storyboards">{{ totalStoryboards(d) }} 分镜</span>
+                    <span v-if="d.metadata?.aspect_ratio" class="badge badge-ratio">{{ d.metadata.aspect_ratio }}</span>
+                    <span v-if="d.style" class="badge badge-style">{{ formatStyle(d.style) }}</span>
+                    <span v-if="d.genre" class="badge badge-genre">{{ formatGenre(d.genre) }}</span>
+                  </div>
+                  <p class="project-meta">{{ formatDate(d.updated_at) }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
 
     <!-- 新建项目：先填标题和描述 -->
     <el-dialog
@@ -143,6 +351,47 @@
         <el-button @click="showNewDialog = false">取消</el-button>
         <el-button type="primary" :loading="newSaving" :disabled="!newForm.title?.trim()" @click="submitNew">确定</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 模板效果查看弹窗 -->
+    <el-dialog v-model="effectView.open" :title="`效果示例 · ${effectView.title}`" width="760px">
+      <div class="fx-grid">
+        <template v-if="effectView.type === 'image'">
+          <el-image
+            v-for="(u, i) in effectView.items"
+            :key="i"
+            :src="u"
+            :initial-index="i"
+            :preview-src-list="effectView.items"
+            fit="cover"
+            class="fx-item"
+          />
+        </template>
+        <template v-else>
+          <div v-for="(u, i) in effectView.items" :key="i" class="fx-item fx-video">
+            <video :src="u" controls preload="metadata"></video>
+          </div>
+        </template>
+      </div>
+    </el-dialog>
+
+    <!-- 图片生成进度/结果弹窗 -->
+    <el-dialog v-model="showImageGenDialog" title="图片生成" width="520px">
+      <div class="imggen-body">
+        <div v-if="imageGen?.error" class="imggen-error">{{ imageGen.error }}</div>
+        <div v-else-if="imageGen?.url" class="imggen-done">
+          <img :src="imageGen.url" class="imggen-img" />
+          <div class="imggen-actions">
+            <a :href="imageGen.url" target="_blank" rel="noopener">
+              <el-button size="small"><el-icon><Download /></el-icon>查看原图</el-button>
+            </a>
+          </div>
+        </div>
+        <div v-else class="imggen-loading">
+          <el-icon class="spin"><Loading /></el-icon>
+          <p>图片生成中，约需 10～60 秒…</p>
+        </div>
+      </div>
     </el-dialog>
 
     <!-- AI 配置弹窗 -->
@@ -313,14 +562,6 @@
       </template>
     </el-dialog>
 
-    <!-- 微信二维码 -->
-    <el-dialog v-if="!vendorLockEnabled" v-model="showWechat" title="微信联系作者" width="320px" align-center>
-      <div style="text-align:center;padding:8px 0 4px">
-        <img src="/wx.jpg" alt="微信二维码" style="width:240px;height:240px;object-fit:contain;border-radius:8px;" />
-        <p style="margin:12px 0 0;font-size:13px;color:var(--text-secondary,#a1a1aa);">扫码添加微信，欢迎交流</p>
-      </div>
-    </el-dialog>
-
     <!-- 图片放大预览 -->
     <Teleport to="body">
       <div v-if="previewImageUrl" class="image-preview-overlay" @click="previewImageUrl = null">
@@ -353,10 +594,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, ChatDotSquare, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files } from '@element-plus/icons-vue'
+import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files, Film, HomeFilled, VideoPlay, Loading } from '@element-plus/icons-vue'
+import ShortFilmGrid from '@/components/ShortFilmGrid.vue'
 import { useTheme } from '@/composables/useTheme'
 import { dramaAPI } from '@/api/drama'
 import { characterLibraryAPI } from '@/api/characterLibrary'
@@ -367,6 +609,9 @@ import { uploadAPI } from '@/api/upload'
 import { aiAPI } from '@/api/ai'
 import { imagesAPI } from '@/api/images'
 import { taskAPI } from '@/api/task'
+import { shortFilmAPI } from '@/api/shortFilm'
+import { templateAPI } from '@/api/template'
+import { getUser, clearAuth } from '@/utils/auth'
 import { getStyleLabel } from '@/constants/styleOptions'
 
 const router = useRouter()
@@ -433,8 +678,13 @@ const dramas = ref([])
 const total = ref(0)
 
 const showAiConfigDialog = ref(false)
-const showWechat = ref(false)
 const vendorLockEnabled = ref(false)
+const user = ref(getUser())
+
+function onLogout() {
+  clearAuth()
+  window.location.href = '/login'
+}
 
 // 图片预览
 const previewImageUrl = ref(null)
@@ -785,13 +1035,240 @@ async function onDelete(d) {
   }
 }
 
+// ===== 短片项目（首页创作入口：文本 + 参考图 → 生成视频） =====
+const heroPrompt = ref('')
+const heroFiles = ref([])
+const heroFilePreviews = ref([])
+const heroDuration = ref(5)
+const heroRatio = ref('16:9')
+const creatingShortFilm = ref(false)
+const mainView = ref('home')
+const shortFilms = ref([])
+const shortFilmsLoading = ref(false)
+const sideNav = [
+  { key: 'home', label: '首页', icon: HomeFilled },
+  { key: 'shorts', label: '创意短片', icon: Film },
+  { key: 'dramas', label: '短剧', icon: VideoPlay },
+  { key: 'resources', label: '资源', icon: Files },
+  { key: 'projects', label: '项目', icon: FolderOpened },
+]
+const viewTitle = computed(() => ({ home: '首页', shorts: '创意短片', dramas: '短剧', resources: '资源', projects: '项目' }[mainView.value] || '首页'))
+function switchView(key) {
+  mainView.value = key
+  if (key === 'home' || key === 'shorts' || key === 'projects') loadShortFilms(true)
+}
+const heroChips = {
+  image: [
+    'ins风3D海报，甜酷少女感，粉银灰主色',
+    '赛博朋克城市夜景人像，霓虹反光',
+    '电商产品主图，白色流体背景，广告质感',
+    '国风水墨少女插画，留白意境',
+    '复古胶片街拍，颗粒感暖调',
+  ],
+  video: [
+    '雨夜霓虹街头，赛博朋克风人物走过水洼',
+    '金色麦浪微风拂过，日落延时摄影',
+    '白色流体在纯黑背景旋转，产品广告质感',
+    '一只橘猫在窗台看雨，温馨治愈风',
+    '太空站舷窗外地球升起，电影感',
+  ],
+}
+const currentChips = computed(() => heroChips[heroMode.value] || [])
+
+// ===== 首页双模式创作（图片 / 视频） =====
+const heroMode = ref('image')
+const heroImageRatio = ref('1:1')
+const heroRefUrls = ref([])
+const imageGenBusy = ref(false)
+const showImageGenDialog = ref(false)
+const imageGen = ref(null)
+
+const heroBusy = computed(() => (heroMode.value === 'image' ? imageGenBusy.value : creatingShortFilm.value))
+
+// ===== 推荐模板 =====
+const templates = ref([])
+const templatesLoading = ref(false)
+const templateFilter = ref('all')
+const templateCats = computed(() => {
+  const t = heroMode.value === 'image' ? 'image' : 'video'
+  return [...new Set(templates.value.filter((x) => x.type === t).map((x) => x.category).filter(Boolean))]
+})
+const visibleTemplates = computed(() => {
+  const t = heroMode.value === 'image' ? 'image' : 'video'
+  return templates.value.filter(
+    (x) => x.type === t && (templateFilter.value === 'all' || x.category === templateFilter.value)
+  )
+})
+
+async function loadTemplates(silent = false) {
+  if (!silent) templatesLoading.value = true
+  try {
+    templates.value = (await templateAPI.list({})) || []
+  } catch (_) {} finally {
+    if (!silent) templatesLoading.value = false
+  }
+}
+
+function switchHeroMode(m) {
+  if (heroMode.value === m) return
+  heroMode.value = m
+  heroPrompt.value = ''
+  heroRefUrls.value = []
+  templateFilter.value = 'all'
+  heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
+  heroFiles.value = []
+  heroFilePreviews.value = []
+  loadTemplates(true)
+}
+
+/** 制作同款：把模板提示词（文本 + 图片等）填充到输入框 */
+function applyTemplate(t) {
+  heroMode.value = t.type
+  heroPrompt.value = t.prompt_text || ''
+  heroRefUrls.value = Array.isArray(t.prompt_images) ? t.prompt_images.filter(Boolean) : []
+  templateFilter.value = 'all'
+  heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
+  heroFiles.value = []
+  heroFilePreviews.value = []
+  ElMessage.success('已填充模板提示词，可继续编辑后生成')
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function hasEffects(t) {
+  return Array.isArray(t.effect_images) && t.effect_images.length
+    ? true
+    : Array.isArray(t.effect_videos) && t.effect_videos.length > 0
+}
+const effectView = ref({ open: false, title: '', type: 'image', items: [] })
+function openEffects(t) {
+  const items = t.type === 'image' ? (t.effect_images || []) : (t.effect_videos || [])
+  effectView.value = { open: true, title: t.title, type: t.type, items }
+}
+
+function onHeroSubmit() {
+  if (heroMode.value === 'image') onCreateImage()
+  else onCreateShortFilm()
+}
+
+/** 图片模式生成：走 imagesAPI.create + 任务轮询 */
+async function onCreateImage() {
+  const prompt = heroPrompt.value.trim()
+  if (!prompt) { ElMessage.warning('请先输入创作描述'); return }
+  imageGenBusy.value = true
+  showImageGenDialog.value = true
+  imageGen.value = { status: 'pending', url: '', error: '' }
+  try {
+    const payload = { prompt, drama_id: null, aspect_ratio: heroImageRatio.value }
+    if (heroRefUrls.value.length) payload.reference_images = heroRefUrls.value
+    const data = await imagesAPI.create(payload)
+    const taskId = data?.task_id
+    if (!taskId) throw new Error('未返回任务ID')
+    for (let i = 0; i < 300; i++) {
+      await new Promise((r) => setTimeout(r, 2000))
+      const tr = await taskAPI.get(taskId)
+      const task = tr?.data ?? tr
+      imageGen.value.status = task?.status || 'pending'
+      if (task?.status === 'completed') {
+        const result = task.result || {}
+        const lp = String(result.local_path || '').trim()
+        imageGen.value.url = lp ? '/static/' + lp.replace(/^\//, '') : (result.image_url || '')
+        break
+      }
+      if (task?.status === 'failed') {
+        imageGen.value.error = task.error || '生成失败'
+        break
+      }
+    }
+  } catch (e) {
+    imageGen.value = { status: 'failed', url: '', error: e.message || '生成失败' }
+  } finally {
+    imageGenBusy.value = false
+  }
+}
+
+let shortFilmTimer = null
+
+function onHeroFilesChange(file) {
+  const raw = file?.raw
+  if (!raw) return
+  if (!String(raw.type || '').startsWith('image/')) { ElMessage.warning('只能上传图片文件'); return }
+  if (heroFiles.value.length >= 9) { ElMessage.warning('参考图最多 9 张'); return }
+  heroFiles.value.push(raw)
+  heroFilePreviews.value.push(URL.createObjectURL(raw))
+}
+function removeHeroFile(i) {
+  URL.revokeObjectURL(heroFilePreviews.value[i])
+  heroFiles.value.splice(i, 1)
+  heroFilePreviews.value.splice(i, 1)
+}
+function onHeroKeydown(e) {
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onCreateShortFilm() }
+}
+async function onCreateShortFilm() {
+  const prompt = heroPrompt.value.trim()
+  if (!prompt) { ElMessage.warning('请先输入创作描述'); return }
+  creatingShortFilm.value = true
+  try {
+    const fd = new FormData()
+    fd.append('prompt', prompt)
+    fd.append('title', prompt.slice(0, 20))
+    fd.append('duration', String(heroDuration.value))
+    fd.append('aspect_ratio', heroRatio.value)
+    if (heroRefUrls.value.length) fd.append('ref_urls', JSON.stringify(heroRefUrls.value))
+    for (const f of heroFiles.value) fd.append('files', f)
+    const data = await shortFilmAPI.create(fd)
+    ElMessage.success('短片项目已创建，生成任务已开始')
+    heroPrompt.value = ''
+    heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
+    heroFiles.value = []
+    heroFilePreviews.value = []
+    router.push(`/short-films/${data.id}`)
+  } catch (e) {
+    ElMessage.error(e.message || '创建失败')
+  } finally {
+    creatingShortFilm.value = false
+  }
+}
+async function loadShortFilms(silent = false) {
+  if (!silent) shortFilmsLoading.value = true
+  try {
+    const res = await shortFilmAPI.list({ page: 1, pageSize: 50 })
+    shortFilms.value = res?.items ?? []
+  } catch (_) {} finally { if (!silent) shortFilmsLoading.value = false }
+}
+function openShortFilm(id) { router.push(`/short-films/${id}`) }
+async function onDeleteShortFilm(f) {
+  try {
+    await ElMessageBox.confirm('确定删除该短片项目吗？', '删除确认', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+  } catch { return }
+  try {
+    await shortFilmAPI.remove(f.id)
+    ElMessage.success('已删除')
+    loadShortFilms()
+  } catch (e) { ElMessage.error(e.message || '删除失败') }
+}
+function startShortFilmPolling() {
+  shortFilmTimer = setInterval(() => {
+    if (['home', 'shorts', 'projects'].includes(mainView.value) && shortFilms.value.some((f) => f.status === 'processing' || f.status === 'queued')) {
+      loadShortFilms(true)
+    }
+  }, 6000)
+}
+
 onMounted(async () => {
   loadList()
   loadExamples()
+  loadShortFilms(true)
+  loadTemplates(true)
+  startShortFilmPolling()
   try {
     const lock = await aiAPI.getVendorLock()
     vendorLockEnabled.value = !!lock?.enabled
   } catch (_) {}
+})
+onUnmounted(() => {
+  if (shortFilmTimer) clearInterval(shortFilmTimer)
 })
 </script>
 
@@ -906,25 +1383,6 @@ html.light .btn-theme {
   --el-button-hover-bg-color: rgba(99, 102, 241, 0.15);
   --el-button-hover-border-color: rgba(99, 102, 241, 0.5);
   --el-button-hover-text-color: #4f46e5;
-}
-
-/* 微信我按钮 —— 绿调 */
-.btn-wechat {
-  --el-button-bg-color: rgba(34, 197, 94, 0.1);
-  --el-button-border-color: rgba(34, 197, 94, 0.3);
-  --el-button-text-color: #22c55e;
-  --el-button-hover-bg-color: rgba(34, 197, 94, 0.2);
-  --el-button-hover-border-color: rgba(34, 197, 94, 0.5);
-  --el-button-hover-text-color: #16a34a;
-  transition: all 0.2s;
-}
-html.light .btn-wechat {
-  --el-button-bg-color: rgba(21, 128, 61, 0.08);
-  --el-button-border-color: rgba(21, 128, 61, 0.3);
-  --el-button-text-color: #166534;
-  --el-button-hover-bg-color: rgba(21, 128, 61, 0.14);
-  --el-button-hover-border-color: rgba(21, 128, 61, 0.5);
-  --el-button-hover-text-color: #14532d;
 }
 
 /* AI配置按钮 —— 琥珀调 */
@@ -1334,4 +1792,568 @@ html.light .badge-status--draft {
   border-radius: 8px;
   object-fit: contain;
 }
+
+/* ===== 首页创作区（短片） ===== */
+.hero-create {
+  padding: 36px 24px 8px;
+}
+.hero-inner {
+  max-width: min(760px, 94vw);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.hero-mode-tag {
+  font-size: 13px;
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: rgba(132, 204, 22, 0.16);
+  border: 1px solid rgba(132, 204, 22, 0.45);
+  color: #a3e635;
+  font-weight: 600;
+}
+.hero-card {
+  width: 100%;
+  background: rgba(17, 17, 26, 0.78);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  border-radius: 18px;
+  padding: 16px 16px 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+.hero-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  color: #e4e4e7;
+  font-size: 15px;
+  line-height: 1.6;
+  font-family: inherit;
+}
+.hero-input::placeholder { color: #64748b; }
+.hero-input:disabled { opacity: 0.6; }
+.hero-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 2px 0;
+}
+.hero-preview-item {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+}
+.hero-preview-item img { width: 100%; height: 100%; object-fit: cover; }
+.hero-preview-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #f87171;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.hero-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.hero-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hero-tool-btn {
+  --el-button-bg-color: transparent;
+  --el-button-border-color: rgba(148, 163, 184, 0.35);
+  --el-button-text-color: #a1a1aa;
+}
+.hero-select { width: 96px; }
+.hero-send {
+  --el-button-bg-color: #84cc16;
+  --el-button-border-color: #84cc16;
+  --el-button-text-color: #0c1210;
+  --el-button-hover-bg-color: #a3e635;
+  --el-button-hover-border-color: #a3e635;
+  font-weight: 700;
+  min-width: 110px;
+}
+.hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.hero-chip {
+  font-size: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.hero-chip:hover { color: #c7d2fe; border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.12); }
+
+/* ===== 项目类型页签 ===== */
+.project-tabs {
+  max-width: min(1400px, 96vw);
+  margin: 0 auto 16px;
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+}
+.project-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #94a3b8;
+  font-size: 14px;
+  padding: 10px 18px;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: inherit;
+}
+.project-tab:hover { color: #c7d2fe; }
+.project-tab.active {
+  color: #a5b4fc;
+  border-bottom-color: #818cf8;
+  font-weight: 600;
+}
+
+/* ===== 短片项目卡片 ===== */
+.shortfilms-wrap { max-width: min(1400px, 96vw); margin: 0 auto; }
+.shortfilms-empty {
+  text-align: center;
+  color: #64748b;
+  padding: 60px 0;
+  font-size: 14px;
+}
+.shortfilm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+}
+.shortfilm-card {
+  background: rgba(17, 17, 26, 0.72);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.shortfilm-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(99, 102, 241, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+.shortfilm-cover { position: relative; aspect-ratio: 16/10; background: rgba(99, 102, 241, 0.06); }
+.shortfilm-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shortfilm-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(129, 140, 248, 0.5);
+  font-size: 34px;
+}
+.shortfilm-status {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+}
+.shortfilm-status.is-completed { color: #4ade80; }
+.shortfilm-status.is-processing, .shortfilm-status.is-queued { color: #fde047; }
+.shortfilm-status.is-failed { color: #f87171; }
+.shortfilm-status.is-draft { color: #a1a1aa; }
+.shortfilm-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #f87171;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+  font-size: 14px;
+}
+.shortfilm-card:hover .shortfilm-del { opacity: 1; }
+.shortfilm-body { padding: 12px 14px 14px; }
+.shortfilm-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e4e4e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shortfilm-prompt {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 36px;
+}
+.shortfilm-meta { margin: 0; font-size: 12px; color: #64748b; }
+
+/* ===== 浅色模式适配（短片相关） ===== */
+html.light .hero-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(99, 102, 241, 0.25);
+  box-shadow: 0 8px 32px rgba(79, 70, 229, 0.12);
+}
+html.light .hero-input { color: #1e293b; }
+html.light .hero-input::placeholder { color: #94a3b8; }
+html.light .hero-toolbar { border-top-color: rgba(100, 116, 139, 0.2); }
+html.light .hero-mode-tag { background: rgba(132, 204, 22, 0.14); color: #4d7c0f; }
+html.light .hero-chip { color: #475569; background: rgba(100, 116, 139, 0.06); }
+html.light .project-tab { color: #64748b; }
+html.light .project-tab.active { color: #4f46e5; }
+html.light .project-tabs { border-bottom-color: rgba(100, 116, 139, 0.2); }
+html.light .shortfilm-card { background: rgba(255, 255, 255, 0.9); border-color: rgba(99, 102, 241, 0.2); }
+html.light .shortfilm-title { color: #1e293b; }
+html.light .shortfilm-prompt { color: #64748b; }
+
+/* 用户徽标 */
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #a1a1aa;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  white-space: nowrap;
+}
+html.light .user-chip { color: #475569; background: rgba(100, 116, 139, 0.06); border-color: rgba(100, 116, 139, 0.25); }
+
+/* ===== 侧边栏布局 ===== */
+.film-list { display: flex; }
+.sidebar {
+  width: 216px;
+  flex: none;
+  background: rgba(12, 12, 18, 0.9);
+  border-right: 1px solid rgba(99, 102, 241, 0.16);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  box-sizing: border-box;
+}
+.side-brand {
+  padding: 4px 8px 10px;
+  border-bottom: 1px solid rgba(99, 102, 241, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.side-brand-main { font-size: 16px; font-weight: 700; color: #e4e4e7; }
+.side-brand-sub { font-size: 11px; color: #52525b; letter-spacing: 0.04em; }
+.side-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.4);
+  color: #c7d2fe;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.side-new:hover { background: rgba(99, 102, 241, 0.24); }
+.side-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.side-item:hover { color: #c7d2fe; background: rgba(99, 102, 241, 0.1); }
+.side-item.active { color: #e0e7ff; background: rgba(99, 102, 241, 0.2); font-weight: 600; }
+.side-footer { border-top: 1px solid rgba(99, 102, 241, 0.14); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.side-user-name { font-size: 13px; color: #c7d2fe; font-weight: 600; }
+.side-user-org { font-size: 11px; color: #64748b; }
+.side-logout {
+  appearance: none;
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  font-size: 12px;
+  padding: 7px 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.side-logout:hover { color: #f87171; border-color: rgba(239, 68, 68, 0.4); }
+.layout-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  background: rgba(12, 12, 18, 0.82);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.16);
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.crumb { font-size: 13px; color: #a1a1aa; }
+.crumb-sep { color: #3f3f46; margin: 0 6px; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.topbar-btn {
+  --el-button-bg-color: rgba(99, 102, 241, 0.08);
+  --el-button-border-color: rgba(99, 102, 241, 0.25);
+  --el-button-text-color: #a1a1aa;
+}
+.main { padding: 22px 28px 60px; flex: 1; }
+.view { max-width: min(1400px, 96vw); margin: 0 auto; }
+.view-head { margin: 18px 0 14px; }
+.view-title { margin: 0; font-size: 17px; font-weight: 700; color: #e4e4e7; }
+.gallery-head { margin: 30px 0 14px; }
+.gallery-title { margin: 0; font-size: 17px; font-weight: 700; color: #e4e4e7; }
+.res-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
+.res-card {
+  background: rgba(17, 17, 26, 0.72);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 14px;
+  padding: 24px 20px;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.res-card:hover { transform: translateY(-3px); border-color: rgba(99, 102, 241, 0.55); }
+.res-icon { font-size: 30px; color: #818cf8; }
+.res-title { margin: 12px 0 6px; font-size: 15px; color: #e4e4e7; }
+.res-desc { margin: 0; font-size: 12px; color: #64748b; }
+html.light .sidebar { background: rgba(255, 255, 255, 0.92); border-right-color: rgba(99, 102, 241, 0.15); }
+html.light .side-brand-main { color: #1e293b; }
+html.light .side-item { color: #64748b; }
+html.light .side-item.active { color: #4f46e5; background: rgba(99, 102, 241, 0.1); }
+html.light .topbar { background: rgba(255, 255, 255, 0.9); }
+html.light .view-title, html.light .gallery-title { color: #1e293b; }
+html.light .res-card { background: rgba(255, 255, 255, 0.9); }
+html.light .res-title { color: #1e293b; }
+
+/* ===== 首页模式页签（图片/视频） ===== */
+.hero-mode-tabs {
+  display: flex;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+.hero-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #8b98a5;
+  font-size: 14px;
+  padding: 8px 26px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.hero-tab.active {
+  background: #6366f1;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ===== 推荐模板区 ===== */
+.tpl-section { margin-top: 26px; }
+.tpl-cats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.tpl-cat {
+  appearance: none;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #a1a1aa;
+  font-size: 13px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.tpl-cat:hover { color: #c7d2fe; }
+.tpl-cat.active {
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(99, 102, 241, 0.55);
+  color: #e0e7ff;
+  font-weight: 600;
+}
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+.tpl-card { cursor: pointer; }
+.tpl-cover {
+  position: relative;
+  aspect-ratio: 16/11;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: rgba(99, 102, 241, 0.06);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.tpl-card:hover .tpl-cover { border-color: rgba(99, 102, 241, 0.6); transform: translateY(-2px); }
+.tpl-cover img, .tpl-cover video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tpl-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(129, 140, 248, 0.5);
+  font-size: 32px;
+}
+.tpl-type {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+}
+.tpl-type.image { color: #a3e635; }
+.tpl-type.video { color: #c7d2fe; }
+.tpl-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.1) 45%, transparent 70%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 14px;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.tpl-card:hover .tpl-overlay { opacity: 1; }
+.tpl-make, .tpl-view {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #18181b;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 9px 22px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.tpl-view { background: rgba(255, 255, 255, 0.78); font-weight: 600; }
+.tpl-make:hover, .tpl-view:hover { background: #fff; }
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.fx-item { width: 100%; aspect-ratio: 16/11; border-radius: 10px; overflow: hidden; border: 1px solid rgba(99, 102, 241, 0.25); }
+.fx-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fx-video video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.tpl-title {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  color: #a1a1aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tpl-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #64748b;
+  padding: 50px 0;
+  font-size: 14px;
+}
+
+/* ===== 图片生成弹窗 ===== */
+.imggen-body { min-height: 220px; display: flex; align-items: center; justify-content: center; }
+.imggen-loading { text-align: center; color: #a5b4fc; }
+.imggen-loading .spin { font-size: 30px; animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.imggen-loading p { margin: 12px 0 0; color: #94a3b8; font-size: 13px; }
+.imggen-done { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.imggen-img { width: 100%; border-radius: 12px; display: block; }
+.imggen-actions { display: flex; justify-content: flex-end; }
+.imggen-error { color: #f87171; font-size: 14px; }
+html.light .hero-tab { color: #64748b; }
+html.light .tpl-cat { color: #64748b; }
+html.light .tpl-cat.active { color: #4f46e5; }
+html.light .tpl-card .tpl-title { color: #475569; }
 </style>

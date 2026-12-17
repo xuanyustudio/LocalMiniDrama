@@ -29,3 +29,47 @@ node_modules
 ohos_hap
 证书
 exports
+
+# ===== 以下为常规忽略（构建/运行产物与本地环境文件） =====
+# 依赖
+node_modules/
+
+# 构建产物与测试覆盖率
+dist/
+coverage/
+*.tsbuildinfo
+
+# 日志
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 环境变量（示例文件除外）
+.env
+.env.*
+!.env.example
+
+# SQLite 运行时数据
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# IDE / 编辑器 / AI 工具本地数据
+.idea/
+.vscode/
+.codebuddy/
+.claude/
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Docker 运行时数据卷（含数据库与密钥，绝不入库）
+docker-data/
+docker-data-test/

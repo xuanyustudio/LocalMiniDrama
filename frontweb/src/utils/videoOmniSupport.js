@@ -40,7 +40,7 @@ export function parseAiConfigSettings(cfg) {
 
 /**
  * 全能分镜 + 当前视频配置是否可走多图参考
- * （可灵 Omni、火山 Seedance 2.x / 全能、Agnes、低价 Seedance2、MIGU HAI 网关 R2V、显式勾选等）。
+ * （可灵 Omni、火山 Seedance 2.x / 全能、Agnes、低价 Seedance2、私有化 HAI 网关 R2V、显式勾选等）。
  */
 export function canUseUniversalOmniVideoApi(cfg) {
   if (!cfg) return false
@@ -53,7 +53,7 @@ export function canUseUniversalOmniVideoApi(cfg) {
   if (proto === 'agnes' || provider === 'agnes' || /agnes-video/.test(model)) {
     return true
   }
-  // MIGU 私有网关（HAI）：VideoMinimaxH3R2v 全能参考，最多 9 张参考图 + 音色音频驱动口型
+  // 私有化网关（HAI）：VideoMinimaxH3R2v 全能参考，最多 9 张参考图 + 音色音频驱动口型
   if (proto === 'hai' || provider === 'migu' || provider === 'hai'
     || /videominimaxh3r2v/i.test(model) || /\/hai\/api/.test(String(cfg.base_url || '').toLowerCase())) {
     return true

@@ -154,9 +154,10 @@ function importDrama(db, cfg, log, zipBuffer) {
 function _doImport(db, storagePath, files, data, d, title, metaStr, now, log) {
 
   // ---- 创建 drama ----
+  const { currentUserId } = require('../context/userContext');
   const dramaInfo = db.prepare(
-    `INSERT INTO dramas (title, description, genre, style, status, tags, metadata, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO dramas (title, description, genre, style, status, tags, metadata, user_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     title,
     d.description || null,
@@ -165,6 +166,7 @@ function _doImport(db, storagePath, files, data, d, title, metaStr, now, log) {
     d.status || 'draft',
     d.tags || null,
     metaStr,
+    currentUserId(),
     now,
     now
   );

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { currentUserId } = require('../context/userContext');
 
 const KNOWN_TABLES = new Set([
   'character_libraries',
@@ -92,6 +93,11 @@ function findExistingLibraryItem(db, table, { dramaId, sourceType, sourceId, ima
 
 function insertLibraryItem(db, table, fields) {
   assertKnownTable(table);
+  // 自动归属当前用户（认证中间件注入的异步上下文）
+  if (fields.user_id == null) {
+    const uid = currentUserId();
+    if (uid) fields = { ...fields, user_id: uid };
+  }
   const entries = Object.entries(fields)
     .filter(([name, value]) => value !== undefined && (name !== 'source_id' || hasColumn(db, table, 'source_id')));
   const names = entries.map(([name]) => name);

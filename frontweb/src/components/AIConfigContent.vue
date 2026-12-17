@@ -373,7 +373,7 @@
             <el-option label="可灵 Omni-Video（官方 api-beijing / ffir 中转，O1 全能）" value="kling_omni" />
             <el-option label="xAI Grok Imagine（官方 prompt + aspect_ratio，/v1/videos/generations）" value="xai" />
             <el-option label="MiniMax H3（官方 V2：/v2/video_generation，模型 MiniMax-H3）" value="minimax_h3" />
-            <el-option label="MIGU HAI 私有网关（MinimaxH3ImageEdit 生图 / VideoMinimaxH3I2v 生视频）" value="hai" />
+            <el-option label="私有化 HAI 网关（MinimaxH3ImageEdit 生图 / VideoMinimaxH3I2v 生视频）" value="hai" />
             <el-option label="NanoBanana" value="nano_banana" />
           </el-select>
         </el-form-item>
@@ -1415,12 +1415,12 @@ const providerConfigs = {
     { id: 'openai', name: 'OpenAI', models: ['dall-e-3', 'dall-e-2'] },
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
     { id: 'qwen_image', name: '通义千问', models: ['qwen-image-3.0', 'qwen-image-3.0-pro'] },
-    { id: 'migu', name: 'MIGU（私有化 HAI 网关）', models: ['MinimaxH3ImageEdit'] },
+    { id: 'migu', name: '私有化 HAI 网关', models: ['MinimaxH3ImageEdit'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] }
   ],
   storyboard_image: [
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
-    { id: 'migu', name: 'MIGU（私有化 HAI 网关）', models: ['MinimaxH3ImageEdit'] },
+    { id: 'migu', name: '私有化 HAI 网关', models: ['MinimaxH3ImageEdit'] },
     { id: 'volcengine', name: '火山引擎', models: ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-4-5-251128'] },
     { id: 'kling', name: '可灵 Kling', models: ['kling-image', 'kling-omni-image'] },
     { id: 'nano_banana', name: 'NanoBanana', models: ['nano-banana-2', 'nano-banana-pro', 'nano-banana'] },
@@ -1442,7 +1442,7 @@ const providerConfigs = {
     { id: 'volces', name: '火山引擎', models: ['doubao-seedance-2-0-fast-260128', 'doubao-seedance-2-0-260128', 'doubao-seedance-2-5-260628', 'doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-pro-fast-251015'] },
     // { id: 'chatfire', name: 'Chatfire', models: ['doubao-seedance-1-5-pro-251215', 'doubao-seedance-1-0-lite-i2v-250428', 'doubao-seedance-1-0-lite-t2v-250428', 'doubao-seedance-1-0-pro-250528', 'doubao-seedance-1-0-pro-fast-251015', 'sora-2', 'sora-2-pro'] },
     { id: 'minimax_h3', name: 'MiniMax H3', models: ['MiniMax-H3'] },
-    { id: 'migu', name: 'MIGU（私有化 HAI 网关）', models: ['VideoMinimaxH3I2v'] },
+    { id: 'migu', name: '私有化 HAI 网关', models: ['VideoMinimaxH3I2v'] },
     { id: 'minimax', name: 'MiniMax 海螺', models: ['MiniMax-Hailuo-2.3', 'MiniMax-Hailuo-2.3-Fast', 'MiniMax-Hailuo-02'] },
     { id: 'gemini', name: 'Google Gemini (Veo)', models: ['veo-3.1-generate-preview', 'veo-3.0-generate-preview', 'veo-3.0-fast-generate-preview'] },
     { id: 'dashscope', name: '通义万相', models: ['wan2.6-r2v-flash', 'wan2.6-t2v', 'wan2.2-kf2v-flash', 'wan2.6-i2v-flash', 'wanx2.1-vace-plus'] },
@@ -1609,7 +1609,7 @@ const endpointPreviewInfo = computed(() => {
   if (!base && !proto && !p) return null
 
   if (proto === 'hai') {
-    // MIGU HAI 网关：提交 /generate，轮询 /result/{request_id}
+    // 私有化 HAI 网关：提交 /generate，轮询 /result/{request_id}
     const root = base || '(请填写网关 URL)'
     return {
       submit: `${root}/generate`,

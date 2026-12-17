@@ -26,9 +26,16 @@ function rowToItem(r) {
   };
 }
 
+const { currentUserId } = require('../context/userContext');
+
 function listLibraryItems(db, query) {
   let sql = 'FROM scene_libraries WHERE deleted_at IS NULL';
   const params = [];
+  const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+  if (Number.isFinite(uidRaw) && uidRaw > 0) {
+    sql += ' AND user_id = ?';
+    params.push(uidRaw);
+  }
   if (query.global === '1' || query.global === 1) {
     sql += ' AND drama_id IS NULL';
   } else if (query.drama_id != null && query.drama_id !== '') {

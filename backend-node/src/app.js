@@ -14,6 +14,14 @@ function createApp() {
   const { runMigrationsAndEnsure } = require('./db/migrate.js');
   runMigrationsAndEnsure(db);
 
+  // 首次启动播种默认厂商配置（私有化 HAI 网关：图片/分镜图/视频，幂等）
+  const { seedDefaultAiConfigs } = require('./db/seed.js');
+  seedDefaultAiConfigs(db, logger);
+
+  // 首次启动播种内置管理员（admin/admin123），历史无主数据回填给管理员
+  const { ensureSeedAdmin } = require('./services/authService.js');
+  ensureSeedAdmin(db);
+
   // 厂商锁定模式：在迁移完成后同步 vendor_lock 配置
   const { applyVendorLock } = require('./services/aiConfigService');
   applyVendorLock(db, logger, config);

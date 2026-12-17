@@ -99,9 +99,16 @@ function generateCharacterImage(db, log, cfg, characterId, modelName, style) {
   return { ok: true, image_generation: imageGen };
 }
 
+const { currentUserId } = require('../context/userContext');
+
 function listLibraryItems(db, query) {
   let sql = 'FROM character_libraries WHERE deleted_at IS NULL';
   const params = [];
+  const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+  if (Number.isFinite(uidRaw) && uidRaw > 0) {
+    sql += ' AND user_id = ?';
+    params.push(uidRaw);
+  }
   if (query.global === '1' || query.global === 1) {
     // 仅全局素材库（drama_id IS NULL）
     sql += ' AND drama_id IS NULL';
