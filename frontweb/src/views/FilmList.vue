@@ -1982,6 +1982,21 @@ async function switchView(key) {
       ElMessage.error('白模工作台代理未就绪（端口 ' + (base.split(':').pop() || '5678') + '），请稍后重试或重启后端服务')
       return
     }
+    // 同站（同一个父域，如 drama.imar.xin ↔ v2b.imar.xin）时 Cookie 可共享，
+    // 直接沿用 iframe；真正跨站时才降级为新标签页，避免 iframe 里永远未登录。
+    try {
+      const u = new URL(base)
+      const siteOf = (h) => {
+        const parts = String(h || '').toLowerCase().split('.').filter(Boolean)
+        if (/^\d+(\.\d+){3}$/.test(parts.join('.'))) return parts.join('.')
+        return parts.slice(-2).join('.')
+      }
+      if (siteOf(u.hostname) !== siteOf(location.hostname)) {
+        window.open(u.origin + '/', '_blank', 'noopener')
+        ElMessage.info('白模工作台与当前站点不同域，已在新标签页打开')
+        return
+      }
+    } catch (_) {}
     // 时间戳防缓存：同一 URL 可能命中浏览器磁盘缓存的旧响应，必须每次绕过
     v2bFrameSrc.value = base + '/?t=' + Date.now()
     v2bFrameLoaded.value = false

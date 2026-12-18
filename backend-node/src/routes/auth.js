@@ -1,6 +1,34 @@
 const response = require('../response');
 const authService = require('../services/authService');
 
+/**
+ * 认证中心会话 Cookie 的域：设为父域（如 .imar.xin），
+ * 这样平台在 drama.imar.xin、白模在 v2b.imar.xin 时，浏览器请求白模会带上该 Cookie（免登录）。
+ * IP / localhost 无法设置 Domain，返回 undefined（host-only）。
+ */
+function cookieDomainFor(req) {
+  const host = String(req.hostname || '').toLowerCase();
+  if (!host || host === 'localhost' || /^[\d.]+$/.test(host) || host.includes(':')) return undefined;
+  const parts = host.split('.').filter(Boolean);
+  if (parts.length < 3) return undefined; // 顶级域（imar.xin）不设，避免污染
+  return '.' + parts.slice(-2).join('.');
+}
+
+/** 认证中心会话 Cookie 选项（跨子域共享 + 同站 iframe 可发送） */
+function v2bSessionCookieOptions(req) {
+  const secure = req.protocol === 'https';
+  const opts = {
+    path: '/',
+    maxAge: 12 * 3600 * 1000,
+    sameSite: 'lax',
+    secure,
+    httpOnly: true,
+  };
+  const domain = cookieDomainFor(req);
+  if (domain) opts.domain = domain;
+  return opts;
+}
+
 function routes(db, cfg, log) {
   return {
     /** 登录：委托 hai-v2b 认证中心。mode = 'platform'（账号+密码）| 'enterprise'（企业编码+账号+密码） */
@@ -16,16 +44,10 @@ function routes(db, cfg, log) {
         if (!result.ok) {
           return response.error(res, result.status || 401, result.status === 401 ? 'UNAUTHORIZED' : 'BAD_REQUEST', result.error);
         }
-        // 同域部署（如平台在 v2b.imar.xin/drama）：把认证中心会话下发给浏览器，
-        // 之后 iframe 请求白模会自动带上 Cookie，无需反向代理
+        // 把认证中心会话下发给浏览器（Domain 设为父域），
+        // 平台与白模同站不同子域时，iframe 请求白模会自动带上 Cookie → 免登录
         if (result.v2bSession) {
-          res.cookie('v2b_session', result.v2bSession, {
-            path: '/',
-            maxAge: 12 * 3600 * 1000,
-            sameSite: 'lax',
-            secure: req.protocol === 'https',
-            httpOnly: true,
-          });
+          res.cookie('v2b_session', result.v2bSession, v2bSessionCookieOptions(req));
         }
         response.success(res, { token: result.token, user: result.user });
       } catch (err) {
@@ -88,15 +110,9 @@ function routes(db, cfg, log) {
         if (!r.ok) {
           return response.error(res, r.status || 401, r.status === 401 ? 'UNAUTHORIZED' : 'BAD_REQUEST', r.error);
         }
-        // 同域部署：会话同时下发给浏览器（iframe 免登录）
+        // 会话同时下发给浏览器（Domain 设为父域，跨子域 iframe 免登录）
         if (r.v2bSession) {
-          res.cookie('v2b_session', r.v2bSession, {
-            path: '/',
-            maxAge: 12 * 3600 * 1000,
-            sameSite: 'lax',
-            secure: req.protocol === 'https',
-            httpOnly: true,
-          });
+          res.cookie('v2b_session', r.v2bSession, v2bSessionCookieOptions(req));
         }
         response.success(res, { ready: true, user: r.user });
       } catch (err) {

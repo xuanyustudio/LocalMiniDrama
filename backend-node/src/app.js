@@ -34,6 +34,9 @@ function createApp() {
   resumePendingImageGenerations(db, log);
 
   const app = express();
+  // 反向代理（Nginx）之后需要信任 X-Forwarded-Proto，否则 req.protocol 恒为 http，
+  // 会导致 Secure Cookie / 白模嵌入地址判断错误
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
 
