@@ -119,7 +119,8 @@ const tx = db.transaction((items) => {
       updateSql.run(...common, now, exist.id);
       updated += 1;
     } else {
-      insertSql.run(type, ...common, userId, now, now);
+      // 插入列比更新多 type/title/user_id/created_at：type + category + title + 其余字段 + user_id + 时间
+      insertSql.run(type, common[0], title, ...common.slice(1), userId, now, now);
       inserted += 1;
     }
   }
