@@ -3617,8 +3617,12 @@ html.light .main { background: #ffffff; }
   position: relative;
   aspect-ratio: 3 / 4;
   background: rgba(99, 102, 241, 0.06);
+  /* 防竖版视频按原始比例撑破卡片 */
+  overflow: hidden;
 }
 .rcard-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 视频封面同样必须裁切填充，否则卡片高度会跟随视频原始比例 */
+.rcard-cover video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rcard-fallback {
   width: 100%;
   height: 100%;
