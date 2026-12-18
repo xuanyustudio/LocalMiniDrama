@@ -1,10 +1,19 @@
 # syntax=docker/dockerfile:1
 
+# 构建参数：
+#   APP_BASE_PATH  部署子路径（如部署在 https://v2b.imar.xin/drama 用 /drama/；默认 /）
+#   NPM_REGISTRY   npm 镜像源（国内可用 https://registry.npmmirror.com）
+ARG APP_BASE_PATH=/
+ARG NPM_REGISTRY=https://registry.npmjs.org
+
 ########## 阶段 1：构建前端 ##########
 FROM node:22-bookworm-slim AS web-builder
+ARG APP_BASE_PATH
+ARG NPM_REGISTRY
+ENV APP_BASE_PATH=${APP_BASE_PATH}
 WORKDIR /build/web
 COPY frontweb/package.json frontweb/package-lock.json ./
-RUN npm ci --no-fund --no-audit
+RUN npm config set registry ${NPM_REGISTRY} && npm ci --no-fund --no-audit
 COPY frontweb/ ./
 RUN npm run build
 
@@ -12,12 +21,13 @@ RUN npm run build
 # 单独一层并带上编译工具链：better-sqlite3 若预编译二进制下载失败可回退源码编译
 # 注意：@mastra/* 要求 node >= 22.13，不要用 node:20
 FROM node:22-bookworm-slim AS backend-deps
+ARG NPM_REGISTRY
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app/backend-node
 COPY backend-node/package.json backend-node/package-lock.json ./
-RUN npm ci --omit=dev --no-fund --no-audit
+RUN npm config set registry ${NPM_REGISTRY} && npm ci --omit=dev --no-fund --no-audit
 
 ########## 阶段 3：运行时 ##########
 FROM node:22-bookworm-slim

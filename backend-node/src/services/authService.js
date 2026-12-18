@@ -64,7 +64,7 @@ function initSecret(cfg) {
 }
 
 function authBaseUrl(cfg) {
-  return String(process.env.AUTH_CENTER_URL || cfg?.auth?.base_url || 'https://v2b-dev.imar.xin').replace(/\/+$/, '');
+  return String(process.env.AUTH_CENTER_URL || cfg?.auth?.base_url || 'https://v2b.imar.xin').replace(/\/+$/, '');
 }
 
 function publicUser(row) {
@@ -161,7 +161,10 @@ async function remoteLogin(cfg, { org, uname, password }, log) {
   }
 }
 
-/** 捕获认证中心会话 Cookie（内存 + 数据库双写，12 小时与认证中心一致） */
+/**
+ * 捕获认证中心会话 Cookie（内存 + 数据库双写，12 小时与认证中心一致）
+ * @returns {string|null} 会话值（供路由层下发给浏览器，同源部署时 iframe 免登录用）
+ */
 function captureV2bSession(db, uid, setCookies) {
   try {
     for (const c of setCookies || []) {
@@ -170,11 +173,11 @@ function captureV2bSession(db, uid, setCookies) {
         const expires = Date.now() + 12 * 3600 * 1000;
         v2bSessionStore.set(uid, { value: m[1], expires });
         db.prepare('UPDATE users SET v2b_session = ?, v2b_session_expires = ? WHERE id = ?').run(m[1], expires, uid);
-        return true;
+        return m[1];
       }
     }
   } catch (_) {}
-  return false;
+  return null;
 }
 
 async function login(db, log, cfg, { mode, org_code, username, password }) {
@@ -194,10 +197,10 @@ async function login(db, log, cfg, { mode, org_code, username, password }) {
     display_name: String(body?.name || uname),
     role,
   }, log);
-  captureV2bSession(db, user.id, remote.setCookies);
+  const v2bSession = captureV2bSession(db, user.id, remote.setCookies);
   const token = jwt.sign({ uid: user.id, role: user.role }, cachedSecret, { expiresIn: '12h' });
   log.info('user login via auth center', { uid: user.id, username: uname, org_code: user.org_code, ext_role: extRole });
-  return { ok: true, token, user: publicUser(user) };
+  return { ok: true, token, user: publicUser(user), v2bSession };
 }
 
 /** 白模工作台会话重建：当前平台用户输入认证中心账号密码，重建并缓存会话（不改平台登录态） */
@@ -207,9 +210,9 @@ async function v2bSessionLogin(db, log, cfg, uid, { mode, org_code, username, pa
   if (mode === 'enterprise' && !org) return { ok: false, status: 400, error: '请输入企业编码' };
   const remote = await remoteLogin(cfg, { org: mode === 'enterprise' ? org : '', uname, password: String(password || '') }, log);
   if (!remote.ok) return remote;
-  captureV2bSession(db, uid, remote.setCookies);
+  const v2bSession = captureV2bSession(db, uid, remote.setCookies);
   log.info('v2b session captured for platform user', { uid, username: uname, ext_role: remote.user?.role });
-  return { ok: true, user: remote.user };
+  return { ok: true, user: remote.user, v2bSession };
 }
 
 function verifyToken(token) {

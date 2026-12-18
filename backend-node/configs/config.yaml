@@ -13,8 +13,8 @@ server:
   insecure_tls: true
 auth:
   # hai-v2b 认证中心地址（登录委托该服务校验；用户/企业/角色均在认证中心管理）
-  # 开发/测试/生产当前统一使用 v2b-dev；环境分化后用 AUTH_CENTER_URL 环境变量按环境覆盖
-  base_url: https://v2b-dev.imar.xin
+  # 认证中心 / 白模工作台（v2b）地址；可用 AUTH_CENTER_URL 环境变量按环境覆盖
+  base_url: https://v2b.imar.xin
 database:
   type: sqlite
   path: ./data/drama_generator.db
@@ -23,7 +23,8 @@ database:
 storage:
   type: local
   local_path: ./data/storage
-  base_url: http://localhost:5679/static
+  # 媒体外链前缀：必须是浏览器可访问的公网地址（部署后按实际域名改；本地开发用 localhost）
+  base_url: https://v2b.imar.xin/static
 # 异步视频任务轮询总超时（分钟）；省略或 ≤0 时默认 30
 video:
   generation_timeout_minutes: 30

@@ -201,7 +201,7 @@
                 {{ showAllTemplates ? '收起' : '查看更多' }}
               </button>
             </div>
-            <div v-loading="templatesLoading" class="tpl-grid">
+            <div v-loading="templatesLoading" class="tpl-grid tpl-grid-desk">
               <div v-for="t in visibleTemplates" :key="t.id" class="tpl-card" @click="openTemplateDialog(t)">
                 <div class="tpl-cover">
                   <video
@@ -524,7 +524,7 @@
                   <p class="project-meta">{{ formatDate(d.updated_at) }}</p>
                 </div>
               </div>
-              <div v-if="!loading && shortVideoDramas.length === 0" class="empty">
+              <div v-if="!loading && shortVideoDramas.length === 0" class="res-empty">
                 还没有创意短片，可在「创意短片」菜单中创建
               </div>
             </div>
@@ -532,7 +532,7 @@
           <div class="view-head"><h2 class="view-title">我的短剧</h2></div>
           <div v-loading="loading" class="projects-wrap">
             <div class="project-grid">
-              <div v-if="!loading && dramaOnlyProjects.length === 0" class="empty">
+              <div v-if="!loading && dramaOnlyProjects.length === 0" class="res-empty">
                 还没有短剧项目，可在「短剧工作台」中创建
               </div>
               <div
@@ -571,11 +571,17 @@
               v-for="img in myImages"
               :key="'img-' + img.id"
               class="rcard"
-              @click="openImagePreview(assetImageUrl(img))"
+              @click="onMyImageClick(img)"
             >
               <div class="rcard-cover">
                 <img v-if="assetImageUrl(img)" :src="assetImageUrl(img)" alt="" />
-                <div v-else class="rcard-fallback"><el-icon><PictureFilled /></el-icon></div>
+                <div v-else class="rcard-processing">
+                  <el-icon v-if="isGenerating(img)" class="spin"><Loading /></el-icon>
+                  <el-icon v-else><PictureFilled /></el-icon>
+                </div>
+                <span v-if="isGenerating(img)" class="rcard-status">生成中</span>
+                <span v-else-if="img.status === 'failed'" class="rcard-status rcard-status--fail">生成失败</span>
+                <span v-else-if="assetImageUrl(img)" class="rcard-type">图片</span>
               </div>
               <div class="rcard-body">
                 <p class="rcard-desc" style="min-height: 0;">{{ img.prompt || '无提示词' }}</p>
@@ -593,7 +599,7 @@
                 v-for="v in myVideos"
                 :key="'vid-' + v.id"
                 class="rcard"
-                @click="openVideoPreview(v)"
+                @click="onMyVideoClick(v)"
               >
                 <div class="rcard-cover" style="aspect-ratio: 16 / 9;">
                   <video
@@ -603,8 +609,13 @@
                     @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
                     @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
                   ></video>
-                  <div v-else class="rcard-fallback"><el-icon><VideoPlay /></el-icon></div>
-                  <span class="rcard-type">{{ v.status === 'completed' ? '视频' : formatStatus(v.status) }}</span>
+                  <div v-else class="rcard-processing">
+                    <el-icon v-if="isGenerating(v)" class="spin"><Loading /></el-icon>
+                    <el-icon v-else><VideoPlay /></el-icon>
+                  </div>
+                  <span v-if="isGenerating(v)" class="rcard-status">生成中</span>
+                  <span v-else-if="v.status === 'failed'" class="rcard-status rcard-status--fail">生成失败</span>
+                  <span v-else class="rcard-type">视频</span>
                 </div>
                 <div class="rcard-body">
                   <p class="rcard-desc" style="min-height: 0;">{{ v.prompt || '无提示词' }}</p>
@@ -1264,23 +1275,57 @@ function openVideoPreview(v) {
   previewVideoUrl.value = url
   showVideoPreview.value = true
 }
-async function loadMyVideos() {
-  myVideosLoading.value = true
+function isGenerating(item) {
+  return !!item && (item.status === 'pending' || item.status === 'processing')
+}
+/** 我的图片：生成中/失败给出提示，完成后预览 */
+function onMyImageClick(img) {
+  if (isGenerating(img)) { ElMessage.info('图片正在生成中，请稍候（列表每 5 秒自动刷新）'); return }
+  if (img.status === 'failed') { ElMessage.error(img.error_msg || '这张图片生成失败'); return }
+  const url = assetImageUrl(img)
+  if (url) openImagePreview(url)
+}
+/** 我的视频：同上 */
+function onMyVideoClick(v) {
+  if (isGenerating(v)) { ElMessage.info('视频正在生成中，请稍候（列表每 5 秒自动刷新）'); return }
+  if (v.status === 'failed') { ElMessage.error(v.error_msg || '这条视频生成失败'); return }
+  openVideoPreview(v)
+}
+/** 有生成中的记录时，每 5 秒刷新一次「我的图片/我的视频」 */
+let myMediaTimer = null
+function scheduleMyMediaRefresh() {
+  if (myMediaTimer) { clearInterval(myMediaTimer); myMediaTimer = null }
+  if (mainView.value !== 'projects') return
+  const any = [...myImages.value, ...myVideos.value].some(isGenerating)
+  if (!any) return
+  myMediaTimer = setInterval(() => {
+    loadMyImages(true)
+    loadMyVideos(true)
+  }, 5000)
+}
+async function loadMyVideos(silent = false) {
+  if (!silent) myVideosLoading.value = true
   try {
     const res = await videosAPI.list({ page: 1, page_size: 24 })
-    myVideos.value = (res?.items ?? []).filter((x) => x.video_url || x.local_path)
-  } catch { myVideos.value = [] } finally { myVideosLoading.value = false }
+    myVideos.value = res?.items ?? []
+  } catch { if (!silent) myVideos.value = [] } finally {
+    if (!silent) myVideosLoading.value = false
+    scheduleMyMediaRefresh()
+  }
 }
 
 // ===== 我的图片（项目页：用户生成的图片列表） =====
 const myImages = ref([])
 const myImagesLoading = ref(false)
-async function loadMyImages() {
-  myImagesLoading.value = true
+async function loadMyImages(silent = false) {
+  if (!silent) myImagesLoading.value = true
   try {
     const res = await imagesAPI.list({ page: 1, page_size: 24 })
-    myImages.value = (res?.items ?? []).filter((x) => x.image_url || x.local_path)
-  } catch { myImages.value = [] } finally { myImagesLoading.value = false }
+    myImages.value = res?.items ?? []
+  } catch { if (!silent) myImages.value = [] } finally {
+    if (!silent) myImagesLoading.value = false
+    scheduleMyMediaRefresh()
+  }
 }
 function openImagePreview(url) {
   if (url) previewImageUrl.value = url
@@ -1924,18 +1969,21 @@ async function switchView(key) {
       return
     }
     let embedReady = true
+    let embedMode = 'proxy'
     try {
       const info = await authAPI.v2bEmbedUrl()
       if (info?.url) v2bEmbedBase = info.url
       if (info && info.ready === false) embedReady = false
+      if (info?.mode) embedMode = info.mode
     } catch (_) {}
     const base = v2bEmbedBase || (location.protocol + '//' + location.hostname + ':5678')
-    if (!embedReady) {
+    // 同域直连（mode=direct，如 https://v2b.imar.xin）无需端口探测；代理模式才校验就绪
+    if (!embedReady && embedMode !== 'direct') {
       ElMessage.error('白模工作台代理未就绪（端口 ' + (base.split(':').pop() || '5678') + '），请稍后重试或重启后端服务')
       return
     }
-    // 时间戳防缓存：token 相同的 URL 可能命中浏览器磁盘缓存的旧响应，必须每次绕过
-    v2bFrameSrc.value = base + '/?token=' + encodeURIComponent(getToken()) + '&t=' + Date.now()
+    // 时间戳防缓存：同一 URL 可能命中浏览器磁盘缓存的旧响应，必须每次绕过
+    v2bFrameSrc.value = base + '/?t=' + Date.now()
     v2bFrameLoaded.value = false
     v2bFrameError.value = ''
     mainView.value = 'v2b'
@@ -2115,38 +2163,21 @@ function onHeroSubmit() {
   else onCreateShortFilm()
 }
 
-/** 图片模式生成：走 imagesAPI.create + 任务轮询 */
+/** 图片模式生成：提交后提示到「我的项目」查看进度（进度/结果都在我的图片里） */
 async function onCreateImage() {
   const prompt = heroPrompt.value.trim()
   if (!prompt) { ElMessage.warning('请先输入创作描述'); return }
   imageGenBusy.value = true
-  showImageGenDialog.value = true
-  imageGen.value = { status: 'pending', url: '', error: '' }
   try {
     const payload = { prompt, drama_id: null, aspect_ratio: heroImageRatio.value }
     if (heroImageModel.value) payload.model = heroImageModel.value
     if (heroRefUrls.value.length) payload.reference_images = heroRefUrls.value
     const data = await imagesAPI.create(payload)
-    const taskId = data?.task_id
-    if (!taskId) throw new Error('未返回任务ID')
-    for (let i = 0; i < 300; i++) {
-      await new Promise((r) => setTimeout(r, 2000))
-      const tr = await taskAPI.get(taskId)
-      const task = tr?.data ?? tr
-      imageGen.value.status = task?.status || 'pending'
-      if (task?.status === 'completed') {
-        const result = task.result || {}
-        const lp = String(result.local_path || '').trim()
-        imageGen.value.url = lp ? '/static/' + lp.replace(/^\//, '') : (result.image_url || '')
-        break
-      }
-      if (task?.status === 'failed') {
-        imageGen.value.error = task.error || '生成失败'
-        break
-      }
-    }
+    if (!data?.task_id) throw new Error('未返回任务ID')
+    ElMessage.success('已提交生成，可在「我的项目 → 我的图片」查看进度')
+    if (mainView.value === 'projects') loadMyImages()
   } catch (e) {
-    imageGen.value = { status: 'failed', url: '', error: e.message || '生成失败' }
+    ElMessage.error(e.message || '提交生成失败')
   } finally {
     imageGenBusy.value = false
   }
@@ -2317,13 +2348,13 @@ async function onCreateShortFilm() {
     for (const f of heroFiles.value) fd.append('files', f)
     for (const f of heroVideoFiles.value) fd.append('videos', f)
     for (const f of heroAudioFiles.value) fd.append('audios', f)
-    const data = await shortFilmAPI.create(fd)
-    ElMessage.success('短片项目已创建，生成任务已开始')
+    await shortFilmAPI.create(fd)
+    ElMessage.success('已提交生成，可在「我的项目 → 我的视频」查看进度')
     heroPrompt.value = ''
     heroFilePreviews.value.forEach((u) => URL.revokeObjectURL(u))
     heroFiles.value = []
     heroFilePreviews.value = []
-    router.push(`/short-films/${data.id}`)
+    if (mainView.value === 'projects') loadMyVideos()
   } catch (e) {
     ElMessage.error(e.message || '创建失败')
   } finally {
@@ -2374,6 +2405,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   if (shortFilmTimer) clearInterval(shortFilmTimer)
+  if (myMediaTimer) clearInterval(myMediaTimer)
   window.removeEventListener('message', onV2bFrameMessage)
 })
 </script>
@@ -2404,8 +2436,8 @@ html { scrollbar-gutter: stable; }
   box-shadow: 0 1px 0 rgba(99, 102, 241, 0.08), 0 4px 24px rgba(0, 0, 0, 0.3);
 }
 .header-inner {
-  max-width: min(1400px, 96vw);
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -2526,8 +2558,8 @@ html.light .btn-import {
 }
 
 .main {
-  max-width: min(1400px, 96vw);
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 24px 16px 48px;
 }
 .projects-wrap {
@@ -2920,7 +2952,7 @@ html.light .badge-status--draft {
   padding: 36px 24px 8px;
 }
 .hero-inner {
-  max-width: min(760px, 94vw);
+  max-width: min(1080px, 96vw);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -3347,7 +3379,10 @@ html.light .user-chip { color: #475569; background: rgba(100, 116, 139, 0.06); b
   --el-button-border-color: rgba(99, 102, 241, 0.25);
   --el-button-text-color: #a1a1aa;
 }
-.main { padding: 22px 28px 60px; flex: 1; }
+/* 所有视图：占满内容区（不做限宽居中），避免宽屏下右侧留白 */
+.main { padding: 22px 28px 60px; flex: 1; max-width: none; margin: 0; }
+/* 浅色主题：右侧内容区纯白背景（去掉淡紫底色） */
+html.light .main { background: #ffffff; }
 /* 全视图左对齐：不居中、不限宽，避免宽屏下内容整体右偏 */
 .view { max-width: none; margin: 0; }
 .view-head { margin: 18px 0 14px; }
@@ -3488,6 +3523,32 @@ html.light .user-chip { color: #475569; background: rgba(100, 116, 139, 0.06); b
   color: rgba(129, 140, 248, 0.5);
   font-size: 30px;
 }
+/* 生成中占位 + 状态角标 */
+.rcard-processing {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6366f1;
+  font-size: 26px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.06));
+}
+.rcard-processing .spin { animation: rcard-spin 1s linear infinite; }
+@keyframes rcard-spin { to { transform: rotate(360deg); } }
+.rcard-status {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(79, 70, 229, 0.9);
+  color: #fff;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+.rcard-status--fail { background: rgba(220, 38, 38, 0.9); }
 .rcard-type {
   position: absolute;
   top: 8px;
@@ -3636,11 +3697,12 @@ html.light .res-title { color: #1e293b; }
   gap: 12px;
   min-height: 220px;
 }
-/* 工作台（创意短片 / 短剧）行业模板：固定卡片宽度，两处完全一致且比首页更紧凑 */
+/* 模板网格（首页 + 创意短片 + 短剧工作台统一）：固定 210px 卡片，左对齐 */
 .tpl-grid.tpl-grid-desk {
   grid-template-columns: repeat(auto-fill, 210px);
   justify-content: start;
   gap: 14px;
+  min-height: 220px;
 }
 @media (max-width: 820px) {
   .tpl-grid.tpl-grid-desk { grid-template-columns: repeat(auto-fill, 160px); }

@@ -29,6 +29,10 @@ function createApp() {
   const { resumeProcessingVideoGenerations } = require('./services/videoService');
   resumeProcessingVideoGenerations(db, log);
 
+  // 图片生成可重放：重启后把 pending 的图片任务重新调度（并把被标记失败的 task 翻回 processing）
+  const { resumePendingImageGenerations } = require('./services/imageService');
+  resumePendingImageGenerations(db, log);
+
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));

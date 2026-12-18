@@ -2,8 +2,11 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { getToken, clearAuth } from './auth'
 
+// API 前缀跟随部署 base（本地 '/'、子路径 '/drama/' → '/drama/api/v1'）
+const API_BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '') + '/api/v1'
+
 const request = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_BASE,
   timeout: 600000,
   headers: { 'Content-Type': 'application/json' }
 })

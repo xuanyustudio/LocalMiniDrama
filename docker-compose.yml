@@ -1,19 +1,32 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # 部署子路径（如 https://v2b.imar.xin/drama → APP_BASE_PATH=/drama/）
+        APP_BASE_PATH: ${APP_BASE_PATH:-/}
+        # 国内构建建议：NPM_REGISTRY=https://registry.npmmirror.com
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     image: localminidrama:latest
     container_name: localminidrama
     ports:
       - "5679:5679"
+      # 仅「独立端口代理模式」需要；同域部署（V2B_EMBED_PUBLIC_URL 指向白模域名）时无需暴露
+      # - "5678:5678"
     volumes:
       # SQLite 数据库 + 生成的图片/视频统一落在宿主机 ./docker-data（首次启动自动建库并播种默认厂商配置）
       - ./docker-data:/app/backend-node/data
+      # NAS 素材目录（推荐：素材放 NAS、数据库留本地盘；按需启用）
+      # - /nas/hai/hai-data/localminidrama:/app/backend-node/data/storage
     environment:
       PORT: "5679"
       # 认证中心（hai-v2b）地址：优先级 环境变量 > config.yaml auth.base_url > 内置默认
-      # 开发/测试/生产当前统一 https://v2b-dev.imar.xin；环境分化后按环境覆盖
-      # AUTH_CENTER_URL: https://v2b-dev.imar.xin
-      # 换 Key / 网关地址时在此覆盖（优先级高于镜像内置默认值；不设置则用内置默认）
+      AUTH_CENTER_URL: ${AUTH_CENTER_URL:-https://v2b.imar.xin}
+      # 白模工作台嵌入地址：同域部署填白模站点根地址（如 https://v2b.imar.xin），
+      # 留空则退回独立端口代理（默认 5678），适合本地开发
+      V2B_EMBED_PUBLIC_URL: ${V2B_EMBED_PUBLIC_URL:-}
+      # V2B_PROXY_PORT: "5678"
+      # 私有化 H3 网关（换网关/换 Key 时覆盖；不设置则用内置默认）
       # HAI_API_KEY: ""
       # HAI_API_BASE: ""
       # 上云后把公网域名写进 backend-node/configs/config.yaml 的 storage.base_url，

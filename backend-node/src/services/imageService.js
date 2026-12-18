@@ -595,6 +595,41 @@ function create(db, log, req) {
 /**
  * 异步处理图片生成：与 Go ProcessImageGeneration 对齐，调用图生 API 并更新记录与任务
  */
+/**
+ * 启动恢复：服务重启时仍处于 pending 的图片生成任务重新调度。
+ * 说明：启动时 failOrphanedAsyncTasksOnStartup 会把这些任务标记失败，
+ * 图片生成是可重放的（提示词已落库），这里把任务状态翻回 processing 并重新执行，
+ * 避免用户刚点「制作同款」/提交生成后因重启直接看到「任务中断」。
+ */
+function resumePendingImageGenerations(db, log) {
+  let rows = [];
+  try {
+    rows = db
+      .prepare("SELECT id, task_id FROM image_generations WHERE status = 'pending' AND deleted_at IS NULL ORDER BY id ASC")
+      .all();
+  } catch (_) {
+    return 0;
+  }
+  if (!rows.length) return 0;
+  const taskService = require('./taskService');
+  for (const r of rows) {
+    try {
+      if (r.task_id) {
+        taskService.updateTaskStatus(db, r.task_id, 'processing', 2, '服务重启，正在恢复生成…');
+      }
+      setImmediate(() => {
+        processImageGeneration(db, log, r.id).catch((e) => {
+          log.warn('[图生] 恢复执行失败', { id: r.id, error: e.message });
+        });
+      });
+    } catch (e) {
+      log.warn('[图生] 恢复调度失败', { id: r.id, error: e.message });
+    }
+  }
+  log.info('[图生] 已重新调度待处理任务', { count: rows.length });
+  return rows.length;
+}
+
 async function processImageGeneration(db, log, imageGenId) {
   const t0 = Date.now();
   const elapsed = () => `${Date.now() - t0}ms`;
@@ -1695,6 +1730,7 @@ module.exports = {
   getBackgroundsForEpisode,
   upload,
   processImageGeneration,
+  resumePendingImageGenerations,
   aspectRatioToSize,
   syncStoryboardCharacters,
 };
