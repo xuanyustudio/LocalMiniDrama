@@ -1,8 +1,8 @@
 参考前端/
 .trae
 backend-node/scripts/*
-# 内置模板种子脚本需要入库（其余 scripts 内容仍忽略）
-!backend-node/scripts/seed-templates.js
+# 模板相关脚本需要入库（其余 scripts 内容仍忽略）
+!backend-node/scripts/*.js
 backend-node/configs/ai-configs-stary.json
 backend-node/configs/ai-configs-qudao.json
 backend-node/configs/ai-configs-2026-03-12 (5).json
@@ -78,3 +78,7 @@ docker-data-test/
 
 # 本地环境覆盖（NAS 挂载等，不进仓库）
 docker-compose.override.yml
+
+# 模板导出临时产物
+backend-node/tpl-export/
+backend-node/tpl-export.tar.gz
