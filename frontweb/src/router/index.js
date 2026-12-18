@@ -13,7 +13,8 @@ const router = createRouter({
       path: '/',
       name: 'list',
       component: () => import('@/views/FilmList.vue'),
-      meta: { title: '项目列表' }
+      // 首页不设 title → 浏览器标签直接显示品牌名
+      meta: {}
     },
     {
       path: '/drama/:id',
@@ -66,10 +67,11 @@ const router = createRouter({
   ]
 })
 
+const BRAND = 'AI创作平台'
+
 router.beforeEach((to) => {
-  if (to.meta.title) {
-    document.title = `${to.meta.title} - LocalMiniDrama`
-  }
+  // 首页（无 meta.title）直接显示品牌名；其余页面为「页面名 - 品牌名」
+  document.title = to.meta.title ? `${to.meta.title} - ${BRAND}` : BRAND
   // 登录守卫：未登录只能进登录页
   const token = localStorage.getItem('lmd_token')
   if (!to.meta.public && !token) {
