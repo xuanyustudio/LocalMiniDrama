@@ -92,9 +92,10 @@ function routes(db, cfg, log) {
       response.success(res, { url: proto + '://' + (req.hostname || 'localhost') + ':' + port, ready, port, mode: 'proxy' });
     },
 
-    /** 当前用户是否已有缓存的认证中心会话（白模工作台免登录） */
+    /** 当前用户是否已有缓存的认证中心会话 + 剩余有效期（白模工作台免登录/临期提醒） */
     v2bSessionStatus: (req, res) => {
-      response.success(res, { ready: !!authService.getStoredV2bSession(db, req.user.id) });
+      const expiresIn = authService.getV2bSessionRemainingSeconds(db, req.user.id);
+      response.success(res, { ready: expiresIn > 0, expires_in: expiresIn });
     },
 
     /** 白模工作台会话重建：输入认证中心账号密码，静默缓存会话（不改平台登录态） */

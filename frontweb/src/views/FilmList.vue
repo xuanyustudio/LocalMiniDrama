@@ -1954,6 +1954,45 @@ function setV2bCookie() {
   return tk
 }
 let v2bEmbedBase = ''
+// 白模会话剩余有效期监测（秒）：≤0 已过期；≤ 300 视为临期
+const v2bSessionExpiresIn = ref(0)
+let v2bSessionTimer = null
+const V2B_SESSION_WARN_SEC = 300
+
+function stopV2bSessionWatch() {
+  if (v2bSessionTimer) {
+    clearInterval(v2bSessionTimer)
+    v2bSessionTimer = null
+  }
+}
+
+/** 每一分钟检查一次白模会话；过期/临期时提示并弹窗重新登录（不在 iframe 里手动登录，避免作废平台注入的会话） */
+function startV2bSessionWatch() {
+  stopV2bSessionWatch()
+  v2bSessionTimer = setInterval(async () => {
+    if (mainView.value !== 'v2b') return
+    let left = 0
+    try {
+      const st = await authAPI.v2bSessionStatus()
+      left = Number(st?.expires_in) || 0
+    } catch (_) {
+      return
+    }
+    v2bSessionExpiresIn.value = left
+    if (left <= 0) {
+      stopV2bSessionWatch()
+      ElMessage.warning('白模会话已过期，请重新登录')
+      v2bLoginForm.value.password = ''
+      v2bNeedReloadAfterLogin.value = true
+      v2bLoginDialog.value = true
+    } else if (left <= V2B_SESSION_WARN_SEC) {
+      ElMessage.warning(`白模会话将在 ${Math.max(1, Math.round(left / 60))} 分钟后过期`)
+    }
+  }, 60000)
+}
+
+const v2bNeedReloadAfterLogin = ref(false)
+
 async function switchView(key) {
   if (key === 'v2b') {
     setV2bCookie()
@@ -1961,12 +2000,22 @@ async function switchView(key) {
     const tb = document.querySelector('.topbar')
     v2bTop.value = tb ? Math.ceil(tb.getBoundingClientRect().bottom) : 0
     let ready = false
-    try { ready = !!(await authAPI.v2bSessionStatus())?.ready } catch (_) {}
+    let left = 0
+    try {
+      const st = await authAPI.v2bSessionStatus()
+      ready = !!st?.ready
+      left = Number(st?.expires_in) || 0
+    } catch (_) {}
+    v2bSessionExpiresIn.value = left
     if (!ready) {
       // 无认证中心会话：弹窗输入账号密码，静默重建会话（不改平台登录态）
       v2bLoginForm.value.password = ''
+      v2bNeedReloadAfterLogin.value = true
       v2bLoginDialog.value = true
       return
+    }
+    if (left > 0 && left <= V2B_SESSION_WARN_SEC) {
+      ElMessage.warning(`白模会话将在 ${Math.max(1, Math.round(left / 60))} 分钟后过期，可稍后重新登录`)
     }
     let embedReady = true
     let embedMode = 'proxy'
@@ -2002,6 +2051,7 @@ async function switchView(key) {
     v2bFrameLoaded.value = false
     v2bFrameError.value = ''
     mainView.value = 'v2b'
+    startV2bSessionWatch()
     return
   }
   mainView.value = key
@@ -2041,7 +2091,16 @@ async function onV2bLogin() {
       password: v2bLoginForm.value.password,
     })
     v2bLoginDialog.value = false
-    await switchView('v2b')
+    // 若已经在白模页（会话过期后再登录）：直接重载 iframe，让新 Cookie 生效，不必重新走 switchView
+    if (mainView.value === 'v2b' && v2bFrameSrc.value) {
+      const base = v2bFrameSrc.value.replace(/[?&]t=\d+$/, '').replace(/\/*$/, '')
+      v2bFrameSrc.value = base + '/?t=' + Date.now()
+      v2bFrameLoaded.value = false
+      v2bFrameError.value = ''
+      startV2bSessionWatch()
+    } else {
+      await switchView('v2b')
+    }
     ElMessage.success('白模工作台已就绪')
   } catch (_) {
     /* 拦截器已提示 */
@@ -2421,6 +2480,7 @@ onMounted(async () => {
 onUnmounted(() => {
   if (shortFilmTimer) clearInterval(shortFilmTimer)
   if (myMediaTimer) clearInterval(myMediaTimer)
+  if (v2bSessionTimer) clearInterval(v2bSessionTimer)
   window.removeEventListener('message', onV2bFrameMessage)
 })
 </script>

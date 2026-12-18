@@ -29,6 +29,27 @@ function getStoredV2bSession(db, uid) {
   } catch (_) {}
   return null;
 }
+
+/**
+ * 白模会话剩余有效期（秒）；无会话或已过期返回 0。
+ * 前端据此在临期/过期时提示并弹窗重新登录，而不是让用户在 iframe 里手动登录
+ * （v2b 的登录会把平台注入的会话作废）。
+ */
+function getV2bSessionRemainingSeconds(db, uid) {
+  const id = Number(uid);
+  let expires = 0;
+  const s = v2bSessionStore.get(id);
+  if (s && s.expires) expires = s.expires;
+  if (!expires) {
+    try {
+      const row = db.prepare('SELECT v2b_session, v2b_session_expires FROM users WHERE id = ?').get(id);
+      if (row && row.v2b_session && row.v2b_session_expires) expires = row.v2b_session_expires;
+    } catch (_) {}
+  }
+  const left = (Number(expires) || 0) - Date.now();
+  return left > 0 ? Math.floor(left / 1000) : 0;
+}
+
 const BACKFILL_TABLES = [
   'dramas',
   'short_films',
@@ -229,4 +250,4 @@ function getUserById(db, id) {
   return row ? publicUser(row) : null;
 }
 
-module.exports = { initSecret, login, verifyToken, getUserById, authBaseUrl, getStoredV2bSession, v2bSessionLogin };
+module.exports = { initSecret, login, verifyToken, getUserById, authBaseUrl, getStoredV2bSession, getV2bSessionRemainingSeconds, v2bSessionLogin };
