@@ -29,6 +29,8 @@ services:
       # 私有化 H3 网关（换网关/换 Key 时覆盖；不设置则用内置默认）
       # HAI_API_KEY: ""
       # HAI_API_BASE: ""
-      # 上云后把公网域名写进 backend-node/configs/config.yaml 的 storage.base_url，
-      # 否则库里存的媒体外链仍是 http://localhost:5679/static/...
+      # 媒体外链前缀（浏览器加载图片/视频用的地址）：改成实际访问地址，否则库里存的是 localhost
+      STORAGE_BASE_URL: ${STORAGE_BASE_URL:-http://localhost:5679/static}
+      # 素材目录（挂 NAS 时改成本地挂载点，保持 /app/backend-node/data/storage 即可）
+      # STORAGE_LOCAL_PATH: ./data/storage
     restart: unless-stopped
