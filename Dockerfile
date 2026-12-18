@@ -43,8 +43,9 @@ COPY --from=backend-deps /app/backend-node/node_modules ./node_modules
 COPY backend-node/ ./
 COPY --from=web-builder /build/web/dist /app/web-dist
 # 示例项目（「新手？试试导入示例项目」入口读取 /app/example_drama/*.zip）
-# 注意：路径必须是 /app/example_drama，后端按 src/routes 上溯三级定位
-COPY example_drama/ /app/example_drama/
+# 因 .dockerignore 排除该目录（体积大、属内容资产），改由 docker-compose.yml 挂载：
+#   ./example_drama:/app/example_drama:ro
+# 后端按 src/routes 上溯三级定位到 /app/example_drama
 EXPOSE 5679
 VOLUME ["/app/backend-node/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

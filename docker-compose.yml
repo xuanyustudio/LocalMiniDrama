@@ -16,6 +16,9 @@ services:
     volumes:
       # SQLite 数据库 + 生成的图片/视频统一落在宿主机 ./docker-data（首次启动自动建库并播种默认厂商配置）
       - ./docker-data:/app/backend-node/data
+      # 示例项目（「新手？试试导入示例项目」读取 /app/example_drama/*.zip）
+      # 该目录在 .dockerignore 中排除（体积大、属内容资产），只能挂载；缺失时入口不显示，不影响其他功能
+      - ./example_drama:/app/example_drama:ro
       # NAS 素材目录（推荐：素材放 NAS、数据库留本地盘；按需启用）
       # - /nas/hai/hai-data/localminidrama:/app/backend-node/data/storage
     environment:
