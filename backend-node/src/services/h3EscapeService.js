@@ -133,11 +133,22 @@ function buildSystemPrompt({ mode, duration }) {
     `- Total described duration must match the requested ${dur} seconds (H3 accepts 4-15 seconds).`,
     '- Write all sections in English; keep dialogue, lyrics and on-screen text in their original language inside <d>[Language] ...</d>.',
     '- Keep reference labels (<Picture N> / <Video N> / <Audio N> / <Subject N>) consistent across every section.',
+    '- KEEP ALL SOURCE STYLE ELEMENTS: if the input contains a style statement (e.g. "风格：traditional Chinese ink wash painting, sumi-e ..." or "画面风格和类型: 真人写实, 电影风格, 午后暖光, 水墨写意光影"), every element of it must appear in the output style sentence. If the style statement is already English, copy it word-for-word; if it is Chinese, TRANSLATE it element by element (真人写实→live-action realism, 电影风格→cinematic film look, 高清画质→high definition, 都市情感剧→urban emotional drama, 午后暖光→warm afternoon light, 水墨写意光影→ink-wash painterly light and shadow). Never leave Chinese style words inside the English description and never drop an element.',
+    '- DO NOT CHANGE THE DECLARED MEDIUM: if the source declares a non-realistic medium (ink wash / guohua / illustration / anime / 3D render / cartoon / pixel art) WITHOUT asking for live-action, the output must not introduce "photorealistic", "live-action", "real footage" or "cinematic realism".',
+    '- HYBRID STYLES MUST ALL SURVIVE: when the source lists BOTH live-action realism and a painterly element (e.g. "真人写实, 电影风格, 午后暖光, 水墨写意光影"), keep every element: use live-action cinematography as the base and render the painterly part as lighting / tonality / atmosphere (e.g. "live-action film look with ink-wash light and shadow"). Never drop one side and never turn one into the other.',
     '- If the user did not explicitly declare an image as a frame anchor (first/keyframe/last frame), do NOT present it as a frame; treat that image as appearance/content reference inside the matching <Subject N> line instead.',
     '- Output plain text only: no markdown, no code fences, no commentary before or after the sections.',
   ].join('\n');
 
-  return [header, skillDoc ? '# SKILL.md\n' + skillDoc.trim() : '', guide ? '# Format guide\n' + guide.trim() : '', footer]
+  // 默认只注入「格式指南」（真正约束输出结构的部分）；SKILL.md 是流程说明，体积大且对本步产出帮助有限，
+  // 全量注入会显著拖慢文本模型（实测转义阶段卡住的主因）。需要完整全文时设 H3_ESCAPE_FULL_SKILL=1。
+  const includeFullSkill = String(process.env.H3_ESCAPE_FULL_SKILL || '') === '1';
+  return [
+    header,
+    includeFullSkill && skillDoc ? '# SKILL.md\n' + skillDoc.trim() : '',
+    guide ? '# Format guide\n' + guide.trim() : '',
+    footer,
+  ]
     .filter(Boolean)
     .join('\n\n');
 }

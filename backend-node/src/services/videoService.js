@@ -626,12 +626,26 @@ async function processVideoGeneration(db, log, videoGenId) {
         const wantsEscape = !!(vSettings && vSettings.h3_escape) || isHailuo;
         if (isH3Target && wantsEscape) {
           if (row.task_id) taskService.updateTaskStatus(db, row.task_id, 'processing', 6, '正在按 H3 官方口径转义提示词…');
-          const esc = await require('./h3EscapeService').escapeToH3(db, log, row.prompt, {
-            duration: effectiveDuration,
-            hasFirstFrame: !!row.first_frame_url,
-            hasLastFrame: !!row.last_frame_url,
-            refImageCount: hasOmniRefs ? reference_urls.length : 0,
-          });
+          // 转义规范体积很大（官方 skill 全文），必须加超时兜底：超时则用中文原文提交，避免整条视频任务卡死
+          const ESCAPE_TIMEOUT_MS = Number(process.env.H3_ESCAPE_TIMEOUT_MS) || 90000;
+          let esc = null;
+          try {
+            esc = await Promise.race([
+              require('./h3EscapeService').escapeToH3(db, log, row.prompt, {
+                duration: effectiveDuration,
+                hasFirstFrame: !!row.first_frame_url,
+                hasLastFrame: !!row.last_frame_url,
+                refImageCount: hasOmniRefs ? reference_urls.length : 0,
+              }),
+              new Promise((resolve) => setTimeout(() => resolve(null), ESCAPE_TIMEOUT_MS)),
+            ]);
+            if (!esc) {
+              log.warn('H3 escape timeout, submit original prompt', { video_gen_id: videoGenId, timeout_ms: ESCAPE_TIMEOUT_MS });
+              if (row.task_id) taskService.updateTaskStatus(db, row.task_id, 'processing', 7, '转义超时，改用原文提交…');
+            }
+          } catch (e) {
+            log.warn('H3 escape failed, submit original prompt', { video_gen_id: videoGenId, error: e.message });
+          }
           if (esc && esc.prompt && esc.prompt !== row.prompt) {
             submitPrompt = esc.prompt;
             log.info('H3 prompt escaped per official skill format', { video_gen_id: videoGenId, mode: esc.mode });

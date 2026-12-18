@@ -29,10 +29,13 @@ function updateTaskStatus(db, taskId, status, progress, message) {
   const now = new Date().toISOString();
   let completedAt = null;
   if (status === 'completed' || status === 'failed') completedAt = now;
+  // 重新进入 processing（如重启后恢复、重新提交）时必须清掉旧的 error，否则前端会一直显示上一次的错误
+  const clearError = status === 'processing' || status === 'pending' ? 1 : 0;
   db.prepare(
-    `UPDATE async_tasks SET status = ?, progress = ?, message = ?, updated_at = ?, completed_at = ?
+    `UPDATE async_tasks SET status = ?, progress = ?, message = ?, updated_at = ?, completed_at = ?,
+       error = CASE WHEN ? = 1 THEN NULL ELSE error END
      WHERE id = ?`
-  ).run(status, progress ?? 0, message || '', now, completedAt, taskId);
+  ).run(status, progress ?? 0, message || '', now, completedAt, clearError, taskId);
 }
 
 function updateTaskError(db, taskId, errMsg) {

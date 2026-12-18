@@ -3885,6 +3885,26 @@ async function loadStoryboardMedia() {
   sbVideos.value = nextVideos
   // 从后端恢复主图选择
   restoreSelectionsFromBackend()
+  // 有生成中的视频（含后端重启后自动续跑的任务）时，定时刷新进度
+  scheduleSbVideoProgressRefresh()
+}
+
+// ── 生成中视频的进度自动刷新 ─────────────────────────────────────────
+// 后端重启后会按 provider_task_id 自动续查厂商任务并回写状态；
+// 前端在页面停留期间需要主动刷新，否则「生成中」不会自动变成「已完成」。
+let sbVideoRefreshTimer = null
+function scheduleSbVideoProgressRefresh() {
+  if (sbVideoRefreshTimer) {
+    clearInterval(sbVideoRefreshTimer)
+    sbVideoRefreshTimer = null
+  }
+  const anyProcessing = Object.values(sbVideos.value || {}).some(
+    (list) => Array.isArray(list) && list.some((v) => v && (v.status === 'processing' || v.status === 'pending'))
+  )
+  if (!anyProcessing) return
+  sbVideoRefreshTimer = setInterval(() => {
+    loadStoryboardMedia().catch(() => {})
+  }, 5000)
 }
 
 function getGeneratingSetsBag() {
@@ -8202,6 +8222,10 @@ window.addEventListener('lmd-agent-changed', onAgentChanged)
 onBeforeUnmount(() => {
   window.removeEventListener('lmd-agent-changed', onAgentChanged)
   agentContext.clear()
+  if (sbVideoRefreshTimer) {
+    clearInterval(sbVideoRefreshTimer)
+    sbVideoRefreshTimer = null
+  }
 })
 
 function applyRouteToStore() {
