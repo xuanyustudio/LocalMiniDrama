@@ -2,7 +2,7 @@
   <div class="login-page">
     <div class="login-wrap">
       <div class="login-brand">
-        <h1 class="login-logo">短片创作平台</h1>
+        <h1 class="login-logo">AI创作平台</h1>
         <p class="login-slogan">AI 驱动的短片与短剧创作工具</p>
       </div>
 

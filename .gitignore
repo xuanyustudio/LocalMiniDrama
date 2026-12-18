@@ -82,3 +82,4 @@ docker-compose.override.yml
 # 模板导出临时产物
 backend-node/tpl-export/
 backend-node/tpl-export.tar.gz
+backend-node/tpl-export.tar

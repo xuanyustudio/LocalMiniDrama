@@ -5,7 +5,7 @@
         <el-button class="btn-back" @click="$router.push('/')">
           <el-icon><ArrowLeft /></el-icon>返回
         </el-button>
-        <h1 class="logo"><span class="logo-main">短片创作平台</span></h1>
+        <h1 class="logo"><span class="logo-main">AI创作平台</span></h1>
         <div class="header-actions">
           <el-button type="primary" class="btn-regen" :loading="regenerating" :disabled="isProcessing" @click="onRegenerate">
             <el-icon><RefreshRight /></el-icon>重新生成

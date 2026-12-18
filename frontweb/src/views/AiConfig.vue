@@ -3,7 +3,7 @@
     <header class="header">
       <div class="header-inner">
         <h1 class="logo" @click="goList">
-          <span class="logo-main">短片创作平台</span>
+          <span class="logo-main">AI创作平台</span>
           <span class="logo-sub">LocalMiniDrama</span>
         </h1>
         <span class="page-title">AI 配置</span>
