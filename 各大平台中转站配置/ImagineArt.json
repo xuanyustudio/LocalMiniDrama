@@ -1,0 +1,62 @@
+[
+  {
+    "service_type": "image",
+    "provider": "imagineart",
+    "api_protocol": "imagineart",
+    "name": "ImagineArt 文生图",
+    "base_url": "https://api.imagine.art/v1",
+    "api_key": "",
+    "model": [
+      "imagineart-2.0",
+      "imagineart-1.5-pro",
+      "imagineart-1.5",
+      "z-image-turbo"
+    ],
+    "default_model": "imagineart-2.0",
+    "endpoint": "/image/generate",
+    "query_endpoint": "/generations/{taskId}/status",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "imagineart",
+    "api_protocol": "imagineart",
+    "name": "ImagineArt 分镜生图",
+    "base_url": "https://api.imagine.art/v1",
+    "api_key": "",
+    "model": [
+      "imagineart-2.0-edit",
+      "nano-banana-2.1-edit"
+    ],
+    "default_model": "imagineart-2.0-edit",
+    "endpoint": "/image/generate",
+    "query_endpoint": "/generations/{taskId}/status",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "video",
+    "provider": "imagineart",
+    "api_protocol": "imagineart",
+    "name": "ImagineArt 视频生成",
+    "base_url": "https://api.imagine.art/v1",
+    "api_key": "",
+    "model": [
+      "seedance-2.0",
+      "seedance-2.0-fast",
+      "seedance-2.0-mini"
+    ],
+    "default_model": "seedance-2.0",
+    "endpoint": "/video/generate",
+    "query_endpoint": "/generations/{taskId}/status",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
