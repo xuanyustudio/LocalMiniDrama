@@ -248,10 +248,13 @@ async function callImagineArtImageApi(config, log, opts) {
   if (!resolvedModel) {
     return { error: `ImagineArt 模型 ${model} 不支持参考图，请改用 imagineart-2.0-edit` };
   }
+  if (rawRefs.length > 3) {
+    return { error: `ImagineArt 参考图最多 3 张，收到 ${rawRefs.length} 张` };
+  }
   try {
     // imagineart-2.0-edit 的 image_urls 最多 3 张；本地参考图先上传为素材 URL
     const imageUrls = [];
-    for (const ref of rawRefs.slice(0, 3)) {
+    for (const ref of rawRefs) {
       const resolved = String(ref).trim().startsWith('data:')
         ? String(ref).trim()
         : resolveImageRef(ref, files_base_url, storage_local_path);

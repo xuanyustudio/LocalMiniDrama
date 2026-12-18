@@ -33,8 +33,16 @@ function isImagineArtConfig(configOrUrl) {
 }
 
 function imagineArtBase(config) {
-  return String(config?.base_url || DEFAULT_IMAGINEART_BASE_URL).trim().replace(/\/+$/, '')
-    || DEFAULT_IMAGINEART_BASE_URL;
+  const raw = String(config?.base_url || DEFAULT_IMAGINEART_BASE_URL).trim().replace(/\/+$/, '');
+  if (isImagineArtUrl(raw)) return raw;
+  // Loopback is allowed so tests can run against a local mock server.
+  // Anything else falls back to the real API host: the key must never be
+  // sent to a lookalike domain just because the provider name matches.
+  try {
+    const parsed = new URL(raw);
+    if (['127.0.0.1', 'localhost', '::1'].includes(parsed.hostname)) return raw;
+  } catch (_) { /* fall through to the default */ }
+  return DEFAULT_IMAGINEART_BASE_URL;
 }
 
 const IMAGINEART_RATIOS = [
@@ -139,6 +147,12 @@ function buildImagineArtVideoBody({
   referenceUrls = [],
 }) {
   const refs = (referenceUrls || []).filter(Boolean);
+  if (refs.length > 9) {
+    throw new Error(`ImagineArt 参考图最多 9 张，收到 ${refs.length} 张`);
+  }
+  if (lastFrameUrl && !firstFrameUrl) {
+    throw new Error('ImagineArt 尾帧需要同时提供首帧');
+  }
   const hasFrames = Boolean(firstFrameUrl || lastFrameUrl);
   const resolvedModel = resolveImagineArtVideoModel(model, {
     hasFrames,
@@ -146,7 +160,12 @@ function buildImagineArtVideoBody({
   });
   const durNum = Math.round(Number(duration) || 5);
   const clampedDur = Math.max(4, Math.min(15, durNum));
-  const ratio = mapImagineArtAspectRatio(aspect_ratio) || '16:9';
+  // Seedance 视频比例不含 4:5 / 5:4（那是生图比例），映射到最接近的视频比例，
+  // 否则 API 会以未知取值 400。seedance-2.5 的 frames 变体只接受 adaptive。
+  let ratio = mapImagineArtAspectRatio(aspect_ratio) || '16:9';
+  if (ratio === '4:5') ratio = '3:4';
+  if (ratio === '5:4') ratio = '4:3';
+  if (/^seedance-2\.5(-flash)?-frames$/i.test(resolvedModel)) ratio = 'adaptive';
   const input = {
     prompt: truncatePrompt(prompt),
     resolution: normalizeImagineArtResolution(resolution, resolvedModel),
@@ -154,10 +173,22 @@ function buildImagineArtVideoBody({
     aspect_ratio: ratio,
   };
   if (/-frames$/i.test(resolvedModel)) {
+    if (refs.length > 0 && !hasFrames) {
+      throw new Error(`ImagineArt 模型 ${resolvedModel} 是首尾帧变体，不接受多参考图，请改用 references 变体`);
+    }
     if (firstFrameUrl) input.image_url = firstFrameUrl;
-    if (lastFrameUrl && lastFrameUrl !== firstFrameUrl) input.end_image_url = lastFrameUrl;
-  } else if (/-references$/i.test(resolvedModel) && refs.length > 0) {
-    input.reference_image_urls = refs.slice(0, 9);
+    if (lastFrameUrl && lastFrameUrl !== firstFrameUrl) {
+      // kling-2.6-pro-frames 在目录里没有 end_image_url 字段，传了会 400。
+      if (/^kling-2\.6-pro-frames$/i.test(resolvedModel)) {
+        throw new Error('ImagineArt 模型 kling-2.6-pro-frames 不支持尾帧');
+      }
+      input.end_image_url = lastFrameUrl;
+    }
+  } else if (/-references$/i.test(resolvedModel)) {
+    if (hasFrames) {
+      throw new Error(`ImagineArt 模型 ${resolvedModel} 是多参考图变体，不接受首尾帧，请改用 frames 变体`);
+    }
+    if (refs.length > 0) input.reference_image_urls = refs;
   }
   return { model: resolvedModel, input };
 }

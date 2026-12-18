@@ -11,6 +11,7 @@ const {
   resolveImagineArtImageModel,
   buildImagineArtImageBody,
   buildImagineArtVideoBody,
+  imagineArtBase,
   pollImagineArtGeneration,
   uploadImagineArtReference,
 } = require('../src/services/imagineartConfig');
@@ -351,4 +352,43 @@ describe('ImagineArt integration', () => {
     assert.equal(items[0].default_model, 'imagineart-2.0');
     assert.equal(items[2].default_model, 'seedance-2.0');
   });
+  it('rejects unsupported video combinations instead of dropping inputs', () => {
+    assert.throws(
+      () => buildImagineArtVideoBody({ model: 'seedance-2.0', prompt: 'x', lastFrameUrl: 'https://example.com/last.png' }),
+      /尾帧需要同时提供首帧/
+    );
+    assert.throws(
+      () => buildImagineArtVideoBody({
+        model: 'seedance-2.0', prompt: 'x',
+        referenceUrls: Array.from({ length: 10 }, (_, i) => `https://example.com/${i}.png`),
+      }),
+      /参考图最多 9 张/
+    );
+    assert.throws(
+      () => buildImagineArtVideoBody({
+        model: 'kling-2.6-pro', prompt: 'x',
+        firstFrameUrl: 'https://example.com/first.png',
+        lastFrameUrl: 'https://example.com/last.png',
+      }),
+      /不支持尾帧/
+    );
+    // 生图比例 4:5 不是 Seedance 视频比例，映射到最接近的 3:4 而不是原样发送。
+    assert.equal(
+      buildImagineArtVideoBody({ model: 'seedance-2.0', prompt: 'x', aspect_ratio: '4:5' }).input.aspect_ratio,
+      '3:4'
+    );
+    assert.equal(
+      buildImagineArtVideoBody({
+        model: 'seedance-2.5', prompt: 'x', aspect_ratio: '16:9',
+        firstFrameUrl: 'https://example.com/first.png',
+      }).input.aspect_ratio,
+      'adaptive'
+    );
+    // provider 名对但域名是仿冒的，key 也不能发过去。
+    assert.equal(
+      imagineArtBase({ provider: 'imagineart', base_url: 'https://api.imagine.art.evil.com/v1' }),
+      'https://api.imagine.art/v1'
+    );
+  });
+
 });

@@ -12,7 +12,7 @@ function normalizeApiKeyForService(serviceType, apiKey) {
 const { applyDeepSeekConnectivityOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { isWanyouConfig, catalogUrlFromBase, filterWanyouCatalogModels } = require('./wanyouConfig');
-const { isImagineArtConfig } = require('./imagineartConfig');
+const { isImagineArtConfig, isImagineArtUrl } = require('./imagineartConfig');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -317,7 +317,11 @@ async function testConnection(opts) {
 
   // --- ImagineArt：零成本校验 Key（GET /models，key 无效时返回 401）---
   if (isImagineArtConfig(opts)) {
-    const modelsUrl = base.replace(/\/(image\/generate|video\/generate)$/, '') + '/models';
+    const cleanBase = base.replace(/\/(image\/generate|video\/generate)$/, '');
+    if (!isImagineArtUrl(cleanBase)) {
+      throw new Error('ImagineArt Base URL 必须是 https://api.imagine.art/v1');
+    }
+    const modelsUrl = cleanBase + '/models';
     const res = await fetch(modelsUrl, {
       method: 'GET',
       headers: {
@@ -704,6 +708,9 @@ async function fetchRemoteModels(opts = {}) {
       throw new Error('请先填写 Base URL');
     }
     const cleanBase = base.replace(/\/(image\/generate|video\/generate)$/, '');
+    if (!isImagineArtUrl(cleanBase)) {
+      throw new Error('ImagineArt Base URL 必须是 https://api.imagine.art/v1');
+    }
     const headers = { Accept: 'application/json' };
     if (opts.api_key) {
       headers.Authorization = 'Bearer ' + String(opts.api_key).trim();
