@@ -227,6 +227,7 @@ function getStoryboardsForEpisode(db, episodeId) {
       segment_title: r.segment_title ?? null,
       creation_mode: r.creation_mode === 'universal' ? 'universal' : 'classic',
       universal_segment_text: r.universal_segment_text ?? null,
+      frame_mode: r.frame_mode === 'dual' ? 'dual' : 'single',
       characters: (() => {
         if (!r.characters) return [];
         if (typeof r.characters !== 'string') return Array.isArray(r.characters) ? r.characters : [];
@@ -412,7 +413,8 @@ function deriveStoryboardFieldsFromAi(sb, style, videoRatio, opts = {}) {
   if (Number.isFinite(targetClip) && targetClip > 0) {
     durationSec = Math.max(durationSec, Math.round(targetClip));
   }
-  durationSec = Math.min(120, Math.max(1, Math.round(durationSec)));
+  // 视频模型单段上限 15 秒（H3/HAI 硬限制），下限 4 秒；超出的分镜无法生成视频
+  durationSec = Math.min(15, Math.max(4, Math.round(durationSec)));
   sb.duration = durationSec;
   if (!sb.location && sb.scene_description) {
     const sceneDesc = String(sb.scene_description).trim();
@@ -465,6 +467,8 @@ function deriveStoryboardFieldsFromAi(sb, style, videoRatio, opts = {}) {
   }
   const creationMode = universalOmni ? 'universal' : 'classic';
   if (!universalOmni) universalSegmentText = null;
+  // 首尾帧模式：AI 显式给出 frame_mode=dual 才用双帧；全能模式走多参考图，固定 single
+  const frameMode = !universalOmni && String(sb.frame_mode || '').toLowerCase() === 'dual' ? 'dual' : 'single';
   return {
     shotNumber,
     title,
@@ -491,6 +495,7 @@ function deriveStoryboardFieldsFromAi(sb, style, videoRatio, opts = {}) {
     propIds,
     creationMode,
     universalSegmentText,
+    frameMode,
   };
 }
 
@@ -503,7 +508,7 @@ function updateStoryboardRowFromDerived(db, existingId, episodeIdNum, d, sb, now
       image_prompt = ?, video_prompt = ?, characters = ?,
       shot_type = ?, angle = ?, angle_h = ?, angle_v = ?, angle_s = ?, movement = ?,
       lighting_style = ?, depth_of_field = ?, segment_index = ?, segment_title = ?,
-      creation_mode = ?, universal_segment_text = ?,
+      creation_mode = ?, universal_segment_text = ?, frame_mode = ?,
       updated_at = ?
      WHERE id = ? AND episode_id = ? AND deleted_at IS NULL`
   ).run(
@@ -533,6 +538,7 @@ function updateStoryboardRowFromDerived(db, existingId, episodeIdNum, d, sb, now
     d.segmentTitle,
     d.creationMode || 'classic',
     d.universalSegmentText != null ? d.universalSegmentText : null,
+    d.frameMode || 'single',
     now,
     existingId,
     episodeIdNum
@@ -555,8 +561,8 @@ function insertOneStoryboard(db, episodeIdNum, sb, style, videoRatio, now, deriv
   const shotNumber = d.shotNumber;
   try {
     db.prepare(
-      `INSERT INTO storyboards (episode_id, scene_id, storyboard_number, title, description, location, time, duration, dialogue, narration, action, result, atmosphere, image_prompt, video_prompt, characters, shot_type, angle, angle_h, angle_v, angle_s, movement, lighting_style, depth_of_field, segment_index, segment_title, creation_mode, universal_segment_text, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
+      `INSERT INTO storyboards (episode_id, scene_id, storyboard_number, title, description, location, time, duration, dialogue, narration, action, result, atmosphere, image_prompt, video_prompt, characters, shot_type, angle, angle_h, angle_v, angle_s, movement, lighting_style, depth_of_field, segment_index, segment_title, creation_mode, universal_segment_text, frame_mode, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
     ).run(
       episodeIdNum, d.sceneId, shotNumber, d.title || null, d.description,
       sb.location ?? null, sb.time ?? null, sb.duration ?? 5,
@@ -566,6 +572,7 @@ function insertOneStoryboard(db, episodeIdNum, sb, style, videoRatio, now, deriv
       d.movement || null, d.lightingStyle, d.depthOfField, d.segmentIndex, d.segmentTitle,
       d.creationMode || 'classic',
       d.universalSegmentText != null ? d.universalSegmentText : null,
+      d.frameMode || 'single',
       now, now
     );
     const newId = db.prepare('SELECT last_insert_rowid() as id').get().id;
@@ -816,6 +823,7 @@ function buildContinuationPrompt(originalUserPrompt, alreadySaved, lastShotNum, 
   const narrLine = includeNarration
     ? '\n- 每条新增分镜必须含非空字符串 narration（至少一句解说，与首次任务一致；禁止留空）'
     : '';
+  const durationLine = '\n- 每条新增分镜的 duration 必须是 4～15 秒之间的整数，绝不允许超过 15 秒（视频模型单段上限）';
   const uniLine = universalOmni
     ? '\n- 每条新增分镜必须含 creation_mode:"universal" 与非空 universal_segment_text（单行：须含「叙事动态」时间线+「镜头」运镜链至少两步如定镜/缓推轨/横移从遮挡后滑出；按 duration 秒写视频动势，禁止静帧式描写；与首轮要求一致）'
     : '';
@@ -851,7 +859,7 @@ ${lastCtx}
 请从 shot_number ${lastShotNum + 1} 继续生成剩余分镜，直至剧本全部场景覆盖完毕。
 要求：
 - 仅返回新增分镜（JSON数组），shot_number 从 ${lastShotNum + 1} 开始递增
-- 格式与之前完全相同，字段保持一致${narrLine}${uniLine}
+- 格式与之前完全相同，字段保持一致${narrLine}${uniLine}${durationLine}
 - 严禁重复已生成列表中的任何情节或场景
 - 不要输出任何解释文字，直接输出 JSON
 
@@ -1239,6 +1247,11 @@ function generateStoryboard(db, log, episodeId, model, style, storyboardCount, v
       extraConstraint += `\n每镜头目标时长：约 ${effectiveShotDuration} 秒（= 总时长 ${Number(videoDuration)}s ÷ ${Number(storyboardCount)} 个镜头）。每个镜头的 duration 字段请设为此值，可根据对话/动作长短适当调整 ±1 秒。`;
     }
   }
+
+  // 单段时长硬上限：视频模型（H3 等）最长 15 秒/段，提示词必须先约束住，避免生成 16s 以上的分镜
+  extraConstraint += promptI18n.isEnglish(cfg)
+    ? '\nHARD LIMIT on each shot "duration": an integer between 4 and 15 seconds. Never output 16s or more — the video model rejects clips longer than 15 seconds. Prefer 5, 8, 10 or 15.'
+    : '\n每个镜头 **duration** 的硬性限制：必须是 4～15 秒之间的整数，**绝不允许超过 15 秒**（视频模型最长只支持 15 秒/段，超出会生成失败）。常用值：5、8、10、15。';
 
   log.info('Storyboard generation params', {
     storyboard_count: storyboardCount,

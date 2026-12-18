@@ -1447,7 +1447,20 @@
               </div>
               <div v-if="hasSbImage(sb) || storyboardUseFirstLastFrame" class="sb-image-actions">
                 <template v-if="storyboardUseFirstLastFrame">
-                  <el-button size="small" :loading="generatingSbFirstImageIds.has(sb.id) || generatingSbLastImageIds.has(sb.id)" @click="onGenerateSbFramePair(sb)">{{ hasSbFirstLastPair(sb) ? '重新生成首尾帧' : '一键生成首尾帧' }}</el-button>
+                  <el-button
+                    size="small"
+                    :loading="generatingSbFirstImageIds.has(sb.id) || generatingSbLastImageIds.has(sb.id)"
+                    @click="onGenerateSbFramePair(sb)"
+                  >
+                    {{ sb.frame_mode === 'dual' ? (hasSbFirstLastPair(sb) ? '重新生成首尾帧' : '一键生成首尾帧') : (getSbFirstImage(sb.id) ? '重新生成首帧' : '生成首帧') }}
+                  </el-button>
+                  <el-tooltip
+                    v-if="sb.frame_mode === 'dual'"
+                    content="本镜需要终点锚定（大幅运镜/明显位移/状态变化）"
+                    placement="top"
+                  >
+                    <span class="sb-frame-mode-tag">双帧</span>
+                  </el-tooltip>
                   <el-tooltip content="高清放大仅作用于首帧" placement="top">
                     <el-button size="small" :loading="upscalingSbIds.has(sb.id)" :disabled="!getSbLocalImage(sb)" @click="onUpscaleSbImage(sb)">
                       <el-icon><ZoomIn /></el-icon>超分(首帧)
@@ -2412,7 +2425,8 @@
         <el-row :gutter="12">
           <el-col :span="6">
             <el-form-item label="时长(秒)">
-              <el-input-number v-model="sbDuration[videoParamsTarget.id]" :min="1" :max="60" style="width:100%" />
+              <el-input-number v-model="sbDuration[videoParamsTarget.id]" :min="4" :max="15" style="width:100%" />
+              <div style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">视频模型单段最长 15 秒</div>
             </el-form-item>
           </el-col>
           <el-col :span="6">
@@ -4377,11 +4391,17 @@ async function onGenerateSbFrameImage(sb, slot) {
   }
 }
 
+/** 生成首尾帧：按分镜自动判定的 frame_mode 决定是否需要尾帧 */
 async function onGenerateSbFramePair(sb) {
-  const hasFirst = !!(getSbFirstImage(sb.id) || (sb.image_url || sb.composed_image))
-  if (!hasFirst) {
+  const isDual = sb?.frame_mode === 'dual'
+  const hadFirst = !!(getSbFirstImage(sb.id) || (sb.image_url || sb.composed_image))
+  if (!hadFirst) {
     await onGenerateSbFrameImage(sb, 'first')
     if (!getSbFirstImage(sb.id) && !(sb.image_url || sb.composed_image)) return
+  }
+  if (!isDual) {
+    if (hadFirst) ElMessage.info('本镜判定为单帧镜头（无大幅位移/状态变化），只需首帧')
+    return
   }
   await onGenerateSbFrameImage(sb, 'last')
 }
@@ -6695,6 +6715,13 @@ async function onLinkTailFrameToNext(sb) {
       throw new Error(data.error)
     }
     ElMessage.success(`已将尾帧设为 #${nextSb.storyboard_number ?? nextSb.id} 的首帧`)
+    // 就地更新下一个分镜的首帧绑定（后端已写库，但 store 里的行不会自动变，否则首帧面板仍显示旧图/空）
+    const targetSb = (store.storyboards || []).find((b) => b.id === (data.next_storyboard_id || nextSb.id))
+    if (targetSb) {
+      targetSb.first_frame_image_id = data.new_first_frame_image_id ?? targetSb.first_frame_image_id
+      if (data.image_url) targetSb.image_url = data.image_url
+      if (data.local_path) targetSb.local_path = data.local_path
+    }
     // 刷新两个分镜的媒体
     await Promise.all([
       loadSingleStoryboardMedia(sb.id),
@@ -6932,6 +6959,10 @@ async function startBatchImageGeneration() {
           // 成功后清理手动选中，让服务器 first_frame_image_id 成为权威（与单条生成首帧的清理逻辑一致）
           if (useFirstLast) {
             delete sbSelectedImgId.value[sb.id]
+            // 双帧镜头：AI 判定需要终点锚定，自动补生成尾帧
+            if (sb.frame_mode === 'dual') {
+              try { await onGenerateSbFrameImage(sb, 'last') } catch (_) {}
+            }
           }
         } catch (e) {
           batchImageErrors.value.push(`#${sb.storyboard_number ?? sb.id}: ${e.message || '提交失败'}`)
@@ -7706,6 +7737,10 @@ async function runOneClickPipeline(textOnly = false) {
               if (result?.paused) return { paused: true }
               if (result?.error) throw new Error(result.error)
             } else await loadSingleStoryboardMedia(sb.id)
+            // 双帧镜头：自动补生成尾帧（AI 生成的 frame_mode 判定）
+            if (useFirstLast && sb.frame_mode === 'dual') {
+              try { await onGenerateSbFrameImage(sb, 'last') } catch (_) {}
+            }
           })
           if (ok && typeof ok === 'object' && ok.paused) return { paused: true }
         } finally {
@@ -8062,6 +8097,10 @@ async function runRepairPipeline() {
             if (result?.paused) return { paused: true }
             if (result?.error) throw new Error(result.error)
           } else await loadSingleStoryboardMedia(sb.id)
+          // 双帧镜头：自动补生成尾帧（AI 生成的 frame_mode 判定）
+          if (useFirstLast && sb.frame_mode === 'dual') {
+            try { await onGenerateSbFrameImage(sb, 'last') } catch (_) {}
+          }
         })
         if (ok && typeof ok === 'object' && ok.paused) return { paused: true }
       }, { getLabel: (sb) => '分镜图 #' + (sb.storyboard_number ?? sb.id) })
@@ -10254,10 +10293,23 @@ html.light .sb-ctrl-mode-btn.el-button:hover {
 }
 .sb-image-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-top: 8px;
   flex-shrink: 0;
   padding-top: 6px;
+}
+/* 首尾帧标记：AI 判定需要终点锚定的镜头 */
+.sb-frame-mode-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: #818cf8;
+  cursor: help;
 }
 .sb-video-area {
   flex: 1;

@@ -454,16 +454,43 @@ function resumeFailedVideoPoll(db, log, videoGenId) {
   return { ok: true, item: getById(db, id) };
 }
 
-/** 启动时恢复 processing 视频任务；无 provider_task_id 的视为中断 */
+/**
+ * 启动时恢复 processing 视频任务，分三种处理：
+ * ① 有厂商任务 ID → 续轮询
+ * ② 无厂商任务 ID 但刚创建（宽限期内，提交过程被打断）→ 重新提交，而不是直接判失败
+ * ③ 无厂商任务 ID 且已超宽限 → 判失败（确实无法恢复）
+ */
+const RESUME_GRACE_MS = 120 * 1000;
+
 function resumeProcessingVideoGenerations(db, log) {
-  const stuck = db
-    .prepare(
-      `SELECT id, task_id FROM video_generations
-       WHERE status = 'processing' AND deleted_at IS NULL
-         AND (provider_task_id IS NULL OR TRIM(provider_task_id) = '')`
-    )
-    .all();
-  const stuckMsg = '服务重启后无法恢复轮询（缺少厂商任务 ID），请重新生成';
+  let rows = [];
+  try {
+    rows = db
+      .prepare(
+        `SELECT id, task_id, provider_task_id, created_at, updated_at FROM video_generations
+         WHERE status = 'processing' AND deleted_at IS NULL`
+      )
+      .all();
+  } catch (_) {
+    return;
+  }
+  if (!rows.length) return;
+
+  const nowMs = Date.now();
+  const stuck = [];
+  const replay = [];
+  const resumable = [];
+  for (const r of rows) {
+    if (String(r.provider_task_id || '').trim()) {
+      resumable.push(r);
+      continue;
+    }
+    const ts = Date.parse(r.updated_at || r.created_at || '') || 0;
+    if (ts && nowMs - ts <= RESUME_GRACE_MS) replay.push(r);
+    else stuck.push(r);
+  }
+
+  const stuckMsg = '提交过程被中断（服务重启），请重新生成';
   for (const s of stuck) {
     const now = new Date().toISOString();
     setVideoGenFailed(db, s.id, stuckMsg, now);
@@ -471,13 +498,21 @@ function resumeProcessingVideoGenerations(db, log) {
     log.warn('Marked interrupted video generation as failed', { videoGenId: s.id });
   }
 
-  const resumable = db
-    .prepare(
-      `SELECT id FROM video_generations
-       WHERE status = 'processing' AND deleted_at IS NULL
-         AND provider_task_id IS NOT NULL AND TRIM(provider_task_id) != ''`
-    )
-    .all();
+  // 宽限期内还没拿到厂商任务 ID：很可能刚提交就重启，重新提交一次（比直接判失败体验好）
+  for (const r of replay) {
+    log.warn('重新提交重启前未拿到厂商任务 ID 的视频任务', { videoGenId: r.id });
+    if (r.task_id) {
+      try {
+        taskService.updateTaskStatus(db, r.task_id, 'processing', 3, '服务重启，正在重新提交生成…');
+      } catch (_) {}
+    }
+    setImmediate(() => {
+      processVideoGeneration(db, log, r.id).catch((e) => {
+        log.error('re-submit video generation unhandled', { videoGenId: r.id, error: e.message });
+      });
+    });
+  }
+
   if (resumable.length) {
     log.info('Resuming video generation polls', { count: resumable.length });
   }

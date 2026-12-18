@@ -102,8 +102,13 @@ function updateStoryboard(db, log, id, req) {
   for (const key of allowed) {
     if (key === 'characters') continue;
     if (req[key] !== undefined) {
+      let val = req[key];
+      // 单段时长硬限制：视频模型最长 15 秒/段（H3），最低 4 秒
+      if (key === 'duration') {
+        const num = Math.round(Number(val));
+        if (Number.isFinite(num) && num > 0) val = Math.min(15, Math.max(4, num));
+      }
       updates.push(key + ' = ?');
-      const val = req[key];
       params.push(val);
     }
   }

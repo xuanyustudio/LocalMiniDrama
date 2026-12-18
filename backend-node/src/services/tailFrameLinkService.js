@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { getFfmpegPath, hasLocalFfmpeg } = require('../utils/ffmpegPath');
+const { currentUserId } = require('../context/userContext');
 
 /**
  * 尾帧衔接服务：提取当前分镜视频的最后一帧，设为下一个分镜的首帧
@@ -118,17 +119,27 @@ function routes(db, cfg, log) {
         const now = new Date().toISOString();
         const prompt = `尾帧衔接：从分镜 #${currentSb.storyboard_number ?? storyboardId} 视频提取的最后一帧`;
 
+        // 同一分镜原有首帧图取消标记，避免前端 find(frame_type='storyboard_first') 取到旧图
+        db.prepare(
+          "UPDATE image_generations SET frame_type = NULL WHERE storyboard_id = ? AND frame_type = 'storyboard_first' AND deleted_at IS NULL"
+        ).run(nextSb.id);
+
         const insert = db.prepare(`
           INSERT INTO image_generations (
-            drama_id, episode_id, storyboard_id, prompt, provider, model, status,
-            image_url, local_path, width, height,
+            drama_id, episode_id, storyboard_id, prompt, provider, model, frame_type, status,
+            image_url, local_path, width, height, user_id,
             created_at, updated_at, completed_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
-        // 假设有 files_base_url 配置
-        const filesBase = cfg?.files?.base_url || '';
-        const imageUrl = filesBase ? `${filesBase.replace(/\/$/, '')}/${outputRelPath}` : null;
+        // 媒体外链：优先 config.storage.base_url（与常规生图一致），否则用 files.base_url；都没有则前端走 /static/local_path
+        const filesBase = (cfg?.storage?.base_url || cfg?.files?.base_url || '').replace(/\/$/, '');
+        const imageUrl = filesBase ? `${filesBase}/${outputRelPath.replace(/^\/+/, '')}` : null;
+        // 归属用户：图片列表按 user_id 过滤，缺失会导致前端查不到这张图
+        const ownerRow = db
+          .prepare('SELECT d.user_id AS uid FROM episodes e LEFT JOIN dramas d ON d.id = e.drama_id WHERE e.id = ?')
+          .get(currentSb.episode_id);
+        const ownerId = ownerRow?.uid ?? (typeof currentUserId === 'function' ? currentUserId() : null);
 
         const info = insert.run(
           dramaId,
@@ -137,11 +148,13 @@ function routes(db, cfg, log) {
           prompt,
           'tail-frame',           // provider 不能为 NULL
           'tail-frame-extract',
+          'storyboard_first',     // 标记为首帧图，前端首帧面板才会认
           'completed',
           imageUrl,
           outputRelPath,
           width,
           height,
+          ownerId,
           now,
           now,
           now

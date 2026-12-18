@@ -449,8 +449,8 @@ function getStoryboardUserPromptSuffix(cfg, shotDuration) {
     : null;
   if (lang === 'en') {
     const durationInstruction = durationHint
-      ? `approximately ${durationHint}s per shot (project setting), adjust ±1s based on dialogue length and action complexity`
-      : 'estimate per shot from dialogue length, action complexity, and emotion';
+      ? `approximately ${durationHint}s per shot (project setting), adjust ±1s based on dialogue length and action complexity, but ALWAYS keep it an integer between 4 and 15 seconds (the video model rejects clips longer than 15s)`
+      : 'estimate per shot from dialogue length, action complexity, and emotion, but ALWAYS keep it an integer between 4 and 15 seconds (never exceed 15s)';
     return `
 
 **dialogue field**: "Character: \"line\"". Multiple: "A: \"...\" B: \"...\"". Monologue: "(Monologue) content". No dialogue: "".
@@ -459,9 +459,14 @@ function getStoryboardUserPromptSuffix(cfg, shotDuration) {
 
 **duration (seconds)**: ${durationInstruction}.
 
+**frame_mode (required, "single" or "dual")**: whether this shot needs a LAST-FRAME anchor.
+- **dual**: the shot has significant displacement or state change that must land on a specific ending frame — large camera moves (whip pan, tracking, crane, orbit, fast dolly), subject walks in/out of frame or moves A→B, turns back, stands up/sits down, opens/closes a door, before/after comparison (pick up→put down, light on→off, costume change), clear time-of-day or lighting change.
+- **single**: static or slight push, dialogue close-up, emotional insert, subject mostly still (this is the default for most shots).
+- Rule: pick dual ONLY when a first frame alone would let the model drift off the intended ending frame; otherwise single.
+
 **Audio rule**: bgm_prompt MUST be an empty string or "No BGM". Do not design background music per shot. Put only diegetic ambience, foley, and voice/timbre details in sound_effect, so audio remains consistent across clips.
 
-**Output**: JSON with "storyboards" array. Each item: shot_number, segment_index, segment_title, title, shot_type, angle, time, location, scene_id, movement, action, dialogue, result, atmosphere, emotion, duration, bgm_prompt, sound_effect, characters (array of IDs), props (array of prop IDs), is_primary. Return ONLY valid JSON, no markdown.`;
+**Output**: JSON with "storyboards" array. Each item: shot_number, segment_index, segment_title, title, shot_type, angle, time, location, scene_id, movement, action, dialogue, result, atmosphere, emotion, duration, frame_mode, bgm_prompt, sound_effect, characters (array of IDs), props (array of prop IDs), is_primary. Return ONLY valid JSON, no markdown.`;
   }
   const _sbUserLocked = `\n\n【输出格式】请以JSON格式输出，包含 "storyboards" 数组。每个镜头包含：shot_number, segment_index, segment_title, title, shot_type, angle, time, location, scene_id, movement, action, dialogue, result, atmosphere, emotion, duration, bgm_prompt, sound_effect, characters（角色ID数组）, props（道具ID数组）, is_primary, **layout_description（画面布局与人物站位描述，必填，最高优先级空间合同）**。**必须只返回纯JSON，不要markdown。**`;
   const _sbUserOverride = _overrideCache['storyboard_user_suffix'];
@@ -469,8 +474,8 @@ function getStoryboardUserPromptSuffix(cfg, shotDuration) {
     return '\n\n' + _sbUserOverride + _sbUserLocked;
   }
   const durationInstruction = durationHint
-    ? `每镜头约${durationHint}秒（项目配置），综合对话、动作、情绪可适当调整±1秒`
-    : '综合对话、动作、情绪估算每镜时长（秒）';
+    ? `每镜头约${durationHint}秒（项目配置），综合对话、动作、情绪可适当调整±1秒，但必须落在 4～15 秒区间内（视频模型单段最长 15 秒，超过会生成失败）`
+    : '综合对话、动作、情绪估算每镜时长（秒），必须是 4～15 秒之间的整数（不得超过 15 秒）';
   return `
 
 【分镜要素】每个分镜聚焦一个叙事节拍（可包含内部多切镜序列），描述要详尽具体：
@@ -499,9 +504,13 @@ function getStoryboardUserPromptSuffix(cfg, shotDuration) {
 **dialogue字段说明**：角色名："台词内容"。无对话时填空字符串""。
 **scene_id**：从上方场景列表中选择最匹配的背景ID，如无合适背景则填null。
 **duration时长**：${durationInstruction}。
+**frame_mode（是否需要尾帧，必填，只能是 "single" 或 "dual"）**：
+  - **dual（首尾帧双帧）**：镜头有明显位移或形态变化、必须锚定终点画面时使用——大幅运镜（横移/升降/环绕/甩镜/跟拍/快速推轨）、主体走进或走出画面/从A点到B点/转身回头/起身坐下/开门关门、前后状态对比（拿起→放下、打开→关闭、明→暗、换装/变身）、时间或光线明显变化（白天→夜晚、灯亮→灯灭）
+  - **single（仅首帧）**：定镜或微推、对话近景、情绪特写、主体基本不动的镜头（绝大多数情况）
+  - 判断标准：如果只给首帧，视频模型很可能把运镜做偏或终点画面失控，就必须选 dual；否则一律 single，不要滥用
 **声音一致性**：所有镜头默认无BGM；若有对白/旁白，sound_effect 必须补充音色与情绪强度，并与动作节奏、环境声保持一致。
 
-【输出格式】请以JSON格式输出，包含 "storyboards" 数组。每个镜头包含：shot_number, segment_index, segment_title, title, shot_type, angle, time, location, scene_id, movement, action, dialogue, result, atmosphere, emotion, duration, bgm_prompt, sound_effect, characters（角色ID数组）, props（道具ID数组）, is_primary。**必须只返回纯JSON，不要markdown。**`;
+【输出格式】请以JSON格式输出，包含 "storyboards" 数组。每个镜头包含：shot_number, segment_index, segment_title, title, shot_type, angle, time, location, scene_id, movement, action, dialogue, result, atmosphere, emotion, duration, frame_mode, bgm_prompt, sound_effect, characters（角色ID数组）, props（道具ID数组）, is_primary。**必须只返回纯JSON，不要markdown。**`;
 }
 
 /**
