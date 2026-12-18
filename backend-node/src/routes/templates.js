@@ -65,6 +65,56 @@ function routes(db, cfg, log) {
       }
     },
 
+    /**
+     * 模板提示词 AI 生成：根据现有提示词重写/扩写为约 200 字的高质量提示词。
+     * body: { text, type }，返回 { prompt_text }
+     */
+    polishPrompt: async (req, res) => {
+      try {
+        const body = req.body || {};
+        const text = String(body.text || '').trim();
+        const type = String(body.type || 'image').trim();
+        if (!text) return response.badRequest(res, '请先填写提示词，AI 会在此基础上改写');
+
+        const typeHint =
+          type === 'drama'
+            ? '短剧故事梗概（用于生成分镜与剧本）'
+            : type === 'short_video'
+              ? '创意短片梗概（单条 30-90 秒竖屏短视频）'
+              : type === 'video'
+                ? 'AI 视频生成提示词（含主体、动作、运镜、光线、氛围）'
+                : 'AI 图片生成提示词（含主体、场景、构图、光线、材质、风格）';
+
+        const systemPrompt = [
+          '你是短剧与 AI 影像平台的专业提示词工程师。',
+          '任务：把用户提供的原始提示词改写成一条更完整、更具画面感、可直接用于生成的高质量中文提示词。',
+          '要求：',
+          '1. 保留原始意图与关键信息（人物、场景、动作、风格），不得改成完全不同的内容；',
+          '2. 篇幅约 200 字（180-240 字之间），中文，一段话，不用列表、不加标题、不加解释；',
+          '3. 按「主体 → 动作/情节 → 场景环境 → 构图与镜头 → 光线氛围 → 画质与风格」的顺序组织语言；',
+          '4. 用具体、可视化的词（避免“很好看”“高级感”这类空话），必要时补充细节但不臆造与原文矛盾的内容；',
+          '5. 只输出提示词正文，不要引号、不要“提示词：”前缀、不要任何说明。',
+        ].join('\n');
+
+        const userPrompt = `模板类型：${typeHint}\n原始提示词：${text}\n\n请据此生成约 200 字的提示词。`;
+
+        const aiClient = require('../services/aiClient');
+        const raw = await aiClient.generateText(db, log, 'text', userPrompt, systemPrompt, {
+          temperature: 0.2,
+          min_max_tokens: 1200,
+        });
+        const out = String(raw || '')
+          .replace(/^```[a-z]*\s*/i, '')
+          .replace(/```\s*$/i, '')
+          .trim();
+        if (!out) return response.internalError(res, 'AI 未返回内容，请稍后重试');
+        response.success(res, { prompt_text: out, length: out.length });
+      } catch (err) {
+        log.error('templates polish-prompt', { error: err.message });
+        response.internalError(res, err.message);
+      }
+    },
+
     create: (req, res) => {
       try {
         const result = templateService.createTemplate(db, log, req.body || {});

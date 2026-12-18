@@ -67,6 +67,38 @@ export const shortVideoKinds = [
     structure: '开头钩子（一句话点题）→ 要点 1/2/3 展开 → 结尾互动引导',
     shotRhythm: '半身固定景别为主，穿插关键信息特写，3-4 秒/镜',
   },
+  {
+    value: 'tv_ad',
+    label: '电视广告',
+    desc: '商业大片感 / 产品高光 / 情绪渲染',
+    duration: 30,
+    structure: '震撼开场（视觉钩子）→ 产品/场景高光 → 情绪递进 → 品牌落版 slogan',
+    shotRhythm: '电影级运镜，慢动作与特写交替，3-5 秒/镜，强光影质感',
+  },
+  {
+    value: 'anime',
+    label: '动画动漫',
+    desc: '二次元画风 / 分镜叙事 / 角色表演',
+    duration: 45,
+    structure: '场景建立 → 角色出场与情绪 → 冲突或转折 → 定格收尾',
+    shotRhythm: '动画分镜节奏，动作镜头 1-2 秒，情绪镜头 3-4 秒',
+  },
+  {
+    value: 'imagination',
+    label: '奇思妙想',
+    desc: '超现实脑洞 / 视觉反转 / 创意特效',
+    duration: 30,
+    structure: '日常开场 → 超现实转折（意料之外）→ 视觉奇观展开 → 反转收尾',
+    shotRhythm: '创意转场与视效为主，每镜 2-3 秒，节奏轻快',
+  },
+  {
+    value: 'music_mv',
+    label: '音乐MV',
+    desc: '卡点剪辑 / 氛围画面 / 情绪流动',
+    duration: 60,
+    structure: '前奏氛围铺垫 → 主歌叙事画面 → 副歌卡点爆发 → 收尾留白',
+    shotRhythm: '严格卡在音乐节拍上，副歌每镜 0.5-1.5 秒，运镜与旋律同步',
+  },
 ]
 
 export function getShortVideoKind(value) {

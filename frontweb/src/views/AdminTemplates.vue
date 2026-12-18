@@ -51,7 +51,27 @@
           </template>
           <div class="form-row">
             <span class="form-label">{{ form.type === 'short_video' ? '短片梗概（提示词）' : form.type === 'drama' ? '故事梗概（选填）' : '提示词文本' }}</span>
-            <el-input v-model="form.prompt_text" type="textarea" :rows="4" :placeholder="form.type === 'short_video' ? '制作同款时填充到「短片梗概」的文本' : form.type === 'drama' ? '制作同款时作为新项目的故事梗概' : '制作同款时自动填充到用户输入框的文本提示词'" />
+            <div class="prompt-field">
+              <el-input
+                v-model="form.prompt_text"
+                type="textarea"
+                :rows="4"
+                :placeholder="form.type === 'short_video' ? '制作同款时填充到「短片梗概」的文本' : form.type === 'drama' ? '制作同款时作为新项目的故事梗概' : '制作同款时自动填充到用户输入框的文本提示词'"
+              />
+              <!-- AI 生成：右下角浮层，按现有提示词重写为约 200 字 -->
+              <div class="prompt-tools">
+                <span v-if="form.prompt_text" class="prompt-len">{{ form.prompt_text.length }} 字</span>
+                <el-button
+                  size="small"
+                  type="primary"
+                  plain
+                  :loading="polishingPrompt"
+                  @click="onPolishPrompt"
+                >
+                  AI 生成
+                </el-button>
+              </div>
+            </div>
           </div>
           <div class="form-row">
             <span class="form-label">提示词图片</span>
@@ -209,10 +229,18 @@
         </div>
       </section>
 
-      <!-- 模板列表 -->
+      <!-- 模板列表（默认按上方表单选中的类型自动筛选） -->
       <section class="panel">
-        <h2 class="panel-title">已有模板（{{ templates.length }}）</h2>
-        <el-table :data="templates" v-loading="loading" style="width: 100%">
+        <div class="panel-head">
+          <h2 class="panel-title">
+            已有模板（{{ filteredTemplates.length }}）
+            <span v-if="!listAll" class="panel-head-sub">当前只显示「{{ typeLabel(form.type) }}」，共 {{ templates.length }} 条</span>
+          </h2>
+          <el-button size="small" plain @click="listAll = !listAll">
+            {{ listAll ? '仅看当前类型' : '显示全部类型' }}
+          </el-button>
+        </div>
+        <el-table :data="filteredTemplates" v-loading="loading" style="width: 100%">
           <el-table-column prop="id" label="ID" width="60" />
           <el-table-column label="类型" width="120">
             <template #default="{ row }">{{ typeLabel(row.type) }}</template>
@@ -245,7 +273,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Plus, Delete } from '@element-plus/icons-vue'
 import { templateAPI } from '@/api/template'
@@ -255,6 +283,32 @@ import { shortVideoKinds } from '@/constants/shortVideoPresets'
 const templates = ref([])
 const loading = ref(false)
 const creating = ref(false)
+// 列表筛选：默认跟随表单选中的类型；listAll 时显示全部
+const listAll = ref(false)
+// 提示词 AI 生成（约 200 字）
+const polishingPrompt = ref(false)
+async function onPolishPrompt() {
+  const text = String(form.value.prompt_text || '').trim()
+  if (!text) {
+    ElMessage.warning('请先填写一段提示词，AI 会在此基础上改写')
+    return
+  }
+  polishingPrompt.value = true
+  try {
+    const res = await templateAPI.polishPrompt({ text, type: form.value.type })
+    const next = String(res?.prompt_text || '').trim()
+    if (!next) {
+      ElMessage.warning('AI 未返回内容，请重试')
+      return
+    }
+    form.value.prompt_text = next
+    ElMessage.success(`已重新生成提示词（${next.length} 字）`)
+  } catch (e) {
+    ElMessage.error(e.message || 'AI 生成失败')
+  } finally {
+    polishingPrompt.value = false
+  }
+}
 const form = ref({
   type: 'image',
   category: '',
@@ -273,6 +327,12 @@ const form = ref({
   author: '',
   intro: '',
   episodes: [],
+})
+
+/** 列表展示用：默认只看表单当前选中的类型，listAll 时看全部 */
+const filteredTemplates = computed(() => {
+  if (listAll.value) return templates.value
+  return templates.value.filter((t) => t.type === form.value.type)
 })
 
 /** 短剧模板选集：新增 / 删除 / 逐集上传 */
@@ -541,9 +601,33 @@ onMounted(() => {
   padding: 20px 22px;
 }
 .panel-title { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: #a5b4fc; }
+/* 列表头：标题 + 类型筛选开关 */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.panel-head .panel-title { margin: 0; }
+.panel-head-sub { margin-left: 10px; font-size: 12px; font-weight: 400; color: #94a3b8; }
 .form { display: flex; flex-direction: column; gap: 14px; }
 .form-row { display: flex; align-items: flex-start; gap: 12px; }
 .form-label { width: 84px; flex: none; font-size: 13px; color: #94a3b8; padding-top: 8px; }
+/* 提示词输入区：AI 生成按钮浮在右下角 */
+.prompt-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.prompt-field > .el-textarea { flex: 1; }
+.prompt-field :deep(.el-textarea__inner) { padding-bottom: 34px; }
+.prompt-tools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prompt-len { font-size: 12px; color: #94a3b8; }
 .form-row > .el-input, .form-row > .el-input-number, .form-row > .el-select, .form-row > .el-radio-group { flex: 1; }
 .form-tip { font-size: 12px; color: #64748b; padding-top: 8px; }
 .upload-block { flex: 1; display: flex; flex-direction: column; gap: 10px; }

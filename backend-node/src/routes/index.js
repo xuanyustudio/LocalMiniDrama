@@ -292,6 +292,7 @@ function setupRouter(cfg, db, log) {
   const templates = templateRoutes(db, cfg, log);
   r.get('/templates', templates.list);
   r.post('/admin/templates/upload', templates.upload);
+  r.post('/admin/templates/polish-prompt', templates.polishPrompt);
   r.post('/admin/templates', templates.create);
   r.put('/admin/templates/:id', templates.update);
   r.delete('/admin/templates/:id', templates.delete);

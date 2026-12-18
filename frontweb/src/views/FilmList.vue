@@ -325,6 +325,8 @@
                     @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
                     @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
                   ></video>
+                  <!-- 静态时显示封面图（视频首帧常是黑场/片头），悬停淡出播放视频 -->
+                  <img v-if="tplMediaVideo(t) && tplMediaImage(t)" class="tpl-poster" :src="tplMediaImage(t)" alt="" />
                   <img v-else-if="tplMediaImage(t)" :src="tplMediaImage(t)" alt="" />
                   <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
                   <span class="tpl-type"><el-icon><VideoPlay /></el-icon>{{ svKindLabel(t.category) }}</span>
@@ -492,12 +494,12 @@
                     @mouseenter="(e) => e.target.play && e.target.play().catch(() => {})"
                     @mouseleave="(e) => { if (e.target) { e.target.pause(); e.target.currentTime = 0 } }"
                   ></video>
+                  <!-- 静态时显示封面图，悬停淡出播放视频 -->
+                  <img v-if="tplMediaVideo(t) && tplMediaImage(t)" class="tpl-poster" :src="tplMediaImage(t)" alt="" />
                   <img v-else-if="tplMediaImage(t)" :src="tplMediaImage(t)" alt="" />
                   <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
                   <span class="tpl-type"><el-icon><VideoPlay /></el-icon>{{ (t.episodes || []).length || '短剧' }} 条</span>
-                  <div class="tpl-overlay">
-                    <button class="tpl-make" @click.stop="applyDramaTemplate(t)">制作同款</button>
-                  </div>
+                  <!-- 短剧模板：卡片上不展示「一键同款」，改为点入详情后操作 -->
                 </div>
                 <p class="tpl-name">{{ t.title }}</p>
               </div>
@@ -745,7 +747,6 @@
       </div>
       <template #footer>
         <el-button @click="showDramaTplDetail = false">关闭</el-button>
-        <el-button type="primary" @click="applyDramaTemplate(dramaTplDetail)">制作同款</el-button>
       </template>
     </el-dialog>
 
@@ -1793,19 +1794,41 @@ function openSvTplDetail(t) {
 }
 
 /** 短剧模板制作同款：按模板创建项目（基本信息预填），进入制作页 */
+/** 短剧模板制作同款：创建项目 + 按模板分集写入集数与剧本，直接进制作页 */
 async function applyDramaTemplate(t) {
   if (!t) return
+  const tplEps = Array.isArray(t.episodes) ? t.episodes : []
   try {
     const drama = await dramaAPI.create({
       title: t.title || '短剧模板项目',
-      description: t.prompt_text || t.intro || undefined,
+      description: t.intro || t.prompt_text || undefined,
       kind: 'drama',
+      genre: t.category || undefined,
       metadata: { aspect_ratio: t.aspect_ratio || '9:16' },
     })
-    ElMessage.success('已按模板创建项目')
+    // 模板自带选集：同步创建分集，并把每集描述写成剧本内容，制作页可直接生成分镜
+    let firstEpisodeId = null
+    if (tplEps.length) {
+      const episodes = tplEps.map((ep, i) => ({
+        episode_number: i + 1,
+        title: ep.title || `第 ${i + 1} 集`,
+        description: ep.desc || '',
+        script_content: ep.desc || t.intro || '',
+        duration: Number(ep.duration) || 90,
+      }))
+      try {
+        const saved = await dramaAPI.saveEpisodes(drama.id, episodes)
+        const list = saved?.episodes || (Array.isArray(saved) ? saved : [])
+        firstEpisodeId = list[0]?.id ?? null
+      } catch (e) {
+        console.warn('[短剧模板] 写入分集失败', e)
+        ElMessage.warning('项目已创建，但分集写入失败，可在制作页手动添加')
+      }
+    }
+    ElMessage.success(tplEps.length ? `已按模板创建项目（${tplEps.length} 集）` : '已按模板创建项目')
     showDramaTplDetail.value = false
     loadList()
-    router.push('/film/' + drama.id)
+    router.push('/film/' + drama.id + (firstEpisodeId ? `?episode=${firstEpisodeId}` : ''))
   } catch (e) {
     ElMessage.error(e.message || '创建失败')
   }
@@ -3956,6 +3979,40 @@ html.light .res-title { color: #1e293b; }
   transition: background 0.15s;
 }
 .tpl-make:hover { background: #1f2937; }
+/* 视频模板的静态封面：盖在视频上，悬停淡出露出播放 */
+.tpl-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 1;
+}
+.tpl-card:hover .tpl-poster { opacity: 0; }
+/* 短剧模板卡片的常显按钮（封面是视频，悬停遮罩容易被忽略） */
+.tpl-make-drama {
+  appearance: none;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 7px 0;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s, border-color 0.15s;
+}
+.tpl-make-drama:hover { background: #4f46e5; border-color: #4f46e5; }
 
 /* ===== 模板详情弹窗 ===== */
 .tpld-body { display: flex; gap: 20px; min-height: 440px; }
