@@ -176,13 +176,11 @@
                       v-model="heroImageResolution"
                       size="small"
                       class="hero-select"
-                      style="width: 128px"
+                      style="width: 92px"
                       :disabled="heroBusy"
                     >
-                      <el-option label="1024 短边（快）" value="1024" />
-                      <el-option label="1536 短边" value="1536" />
-                      <el-option label="2048 短边（高清）" value="2048" />
-                      <el-option label="2560 短边（超清，较慢）" value="2560" />
+                      <el-option label="2K" value="2K" />
+                      <el-option label="4K" value="4K" />
                     </el-select>
                   </div>
                   <el-button
@@ -2144,20 +2142,17 @@ const currentChips = computed(() => heroChips[heroMode.value] || [])
 // ===== 首页双模式创作（图片 / 视频） =====
 const heroMode = ref('image')
 const heroImageRatio = ref('1:1')
-// 生成分辨率：按画幅比例把「短边像素」换算成 WxH（宽高取 32 的倍数，HAI 的 VAE 下采样要求）
-const heroImageResolution = ref('2048')
-function computeImageSize(ratio, shortSide) {
+// 生成分辨率：只给 2K/4K 两档，内部按「目标总像素 + 当前画幅」换算成 WxH，
+// 宽高各自向下取整到 32 的倍数（HAI 的 VAE 下采样要求）
+const heroImageResolution = ref('2K')
+const RESOLUTION_TARGET_PX = { '2K': 4000000, '4K': 8294400 }
+function computeImageSize(ratio, quality) {
+  const targetPx = RESOLUTION_TARGET_PX[quality] || RESOLUTION_TARGET_PX['2K']
   const [rw, rh] = String(ratio || '1:1').split(':').map(Number)
   if (!rw || !rh) return ''
-  let w = 0
-  let h = 0
-  if (rw >= rh) {
-    h = shortSide
-    w = Math.round(shortSide * rw / rh)
-  } else {
-    w = shortSide
-    h = Math.round(shortSide * rh / rw)
-  }
+  const r = rw / rh
+  const h = Math.sqrt(targetPx / r)
+  const w = h * r
   const snap = (v) => Math.max(32, Math.floor(v / 32) * 32)
   return snap(w) + 'x' + snap(h)
 }
@@ -2276,8 +2271,8 @@ async function onCreateImage() {
   imageGenBusy.value = true
   try {
     const payload = { prompt, drama_id: null, aspect_ratio: heroImageRatio.value }
-    // 指定分辨率：后端优先使用 size（HAI 要求宽高为 32 的倍数）
-    const size = computeImageSize(heroImageRatio.value, Number(heroImageResolution.value) || 2048)
+    // 指定分辨率：2K/4K 内部换算成 WxH，后端优先使用 size（HAI 要求宽高为 32 的倍数）
+    const size = computeImageSize(heroImageRatio.value, heroImageResolution.value)
     if (size) payload.size = size
     if (heroImageModel.value) payload.model = heroImageModel.value
     if (heroRefUrls.value.length) payload.reference_images = heroRefUrls.value
