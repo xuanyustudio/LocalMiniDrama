@@ -75,3 +75,6 @@ Desktop.ini
 # Docker 运行时数据卷（含数据库与密钥，绝不入库）
 docker-data/
 docker-data-test/
+
+# 本地环境覆盖（NAS 挂载等，不进仓库）
+docker-compose.override.yml
