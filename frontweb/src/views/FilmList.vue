@@ -699,7 +699,14 @@
     <el-dialog v-model="showDramaTplDetail" :title="dramaTplDetail?.title || '短剧模板'" width="1040px" top="5vh" class="dtpl-dialog">
       <div v-if="dramaTplDetail" class="dtpl-body">
         <div class="dtpl-media">
-          <video v-if="tplMediaVideo(dramaTplDetail)" :src="tplMediaVideo(dramaTplDetail)" controls playsinline></video>
+          <video
+            v-if="dramaTplEpisodeMedia"
+            :key="dramaTplEpisodeMedia + '#' + dramaTplSelectedEp"
+            :src="dramaTplEpisodeMedia"
+            controls
+            autoplay
+            playsinline
+          ></video>
           <img v-else-if="tplMediaImage(dramaTplDetail)" :src="tplMediaImage(dramaTplDetail)" alt="" />
           <div v-else class="tpl-cover-fallback"><el-icon><MagicStick /></el-icon></div>
         </div>
@@ -713,12 +720,19 @@
             <span class="dtpl-ep-count">{{ (dramaTplDetail.episodes || []).length }} 条</span>
           </div>
           <div class="dtpl-eps">
-            <div v-for="(ep, i) in dramaTplDetail.episodes" :key="i" class="dtpl-ep">
+            <div
+              v-for="(ep, i) in dramaTplDetail.episodes"
+              :key="i"
+              class="dtpl-ep"
+              :class="{ active: dramaTplSelectedEp === i }"
+              @click="selectDramaTplEpisode(i)"
+            >
               <div class="dtpl-ep-cover">
                 <video v-if="ep.video_url" :src="ep.video_url" muted preload="metadata"></video>
                 <img v-else-if="ep.cover_url" :src="ep.cover_url" alt="" />
                 <div v-else class="tpl-cover-fallback"><el-icon><VideoPlay /></el-icon></div>
                 <span class="dtpl-ep-no">第 {{ i + 1 }} 条</span>
+                <span v-if="dramaTplSelectedEp === i" class="dtpl-ep-playing">播放中</span>
               </div>
               <div class="dtpl-ep-meta">
                 <span class="dtpl-ep-title">{{ ep.title || '未命名' }}</span>
@@ -1750,8 +1764,25 @@ function fmtDuration(sec) {
 // 详情弹窗
 const showDramaTplDetail = ref(false)
 const dramaTplDetail = ref(null)
+// 当前播放的选集索引（默认第一集）
+const dramaTplSelectedEp = ref(0)
+/** 左侧播放器的媒体：优先当前选中集的视频，其次模板主视频，最后封面图兜底由模板判断 */
+const dramaTplEpisodeMedia = computed(() => {
+  const t = dramaTplDetail.value
+  if (!t) return ''
+  const ep = (t.episodes || [])[dramaTplSelectedEp.value]
+  if (ep && ep.video_url) return ep.video_url
+  return tplMediaVideo(t)
+})
+function selectDramaTplEpisode(i) {
+  const eps = dramaTplDetail.value?.episodes || []
+  if (i < 0 || i >= eps.length) return
+  dramaTplSelectedEp.value = i
+}
 function openDramaTplDetail(t) {
   dramaTplDetail.value = t
+  // 默认选中第一集（有选集时）
+  dramaTplSelectedEp.value = (t?.episodes || []).length ? 0 : 0
   showDramaTplDetail.value = true
 }
 const showSvTplDetail = ref(false)
@@ -3532,7 +3563,21 @@ html.light .main { background: #ffffff; }
 .dtpl-ep-count { font-weight: 400; font-size: 12px; color: #94a3b8; }
 .dtpl-intro { margin: 0; font-size: 13px; line-height: 1.8; color: #475569; white-space: pre-wrap; }
 .dtpl-eps { display: flex; flex-direction: column; gap: 10px; }
-.dtpl-ep { display: flex; flex-direction: column; gap: 4px; }
+.dtpl-ep { display: flex; flex-direction: column; gap: 4px; cursor: pointer; padding: 4px; border-radius: 12px; border: 1px solid transparent; transition: background 0.15s, border-color 0.15s; }
+.dtpl-ep:hover { background: rgba(99, 102, 241, 0.06); }
+.dtpl-ep.active { border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.08); }
+.dtpl-ep.active .dtpl-ep-title { color: #4f46e5; font-weight: 600; }
+.dtpl-ep-playing {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(79, 70, 229, 0.92);
+  color: #fff;
+  font-weight: 600;
+}
 .dtpl-ep-cover {
   position: relative;
   aspect-ratio: 16 / 9;
