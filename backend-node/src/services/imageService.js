@@ -22,6 +22,10 @@ function list(db, query) {
     sql += ' AND frame_type = ?';
     params.push(query.frame_type);
   }
+  // 首页「图片创作」产物：不挂在任何剧集/分镜上，也不是首尾帧类素材
+  if (String(query.home_only || '') === '1') {
+    sql += " AND storyboard_id IS NULL AND (drama_id = 0 OR drama_id IS NULL) AND (frame_type IS NULL OR frame_type = '')";
+  }
   if (query.status) {
     sql += ' AND status = ?';
     params.push(query.status);

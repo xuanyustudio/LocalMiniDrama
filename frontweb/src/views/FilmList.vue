@@ -1319,7 +1319,8 @@ function scheduleMyMediaRefresh() {
 async function loadMyVideos(silent = false) {
   if (!silent) myVideosLoading.value = true
   try {
-    const res = await videosAPI.list({ page: 1, page_size: 24 })
+    // 只取首页「视频创作」的产物（不含短剧/创意短片的分镜视频）
+    const res = await videosAPI.list({ page: 1, page_size: 24, home_only: 1 })
     myVideos.value = res?.items ?? []
   } catch { if (!silent) myVideos.value = [] } finally {
     if (!silent) myVideosLoading.value = false
@@ -1333,7 +1334,8 @@ const myImagesLoading = ref(false)
 async function loadMyImages(silent = false) {
   if (!silent) myImagesLoading.value = true
   try {
-    const res = await imagesAPI.list({ page: 1, page_size: 24 })
+    // 只取首页「图片创作」的产物（不含分镜图、首尾帧、短剧/短片素材）
+    const res = await imagesAPI.list({ page: 1, page_size: 24, home_only: 1 })
     myImages.value = res?.items ?? []
   } catch { if (!silent) myImages.value = [] } finally {
     if (!silent) myImagesLoading.value = false

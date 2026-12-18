@@ -42,6 +42,10 @@ function list(db, query) {
     sql += ' AND storyboard_id = ?';
     params.push(query.storyboard_id);
   }
+  // 首页「视频创作」产物：不属于任何剧集/分镜（短剧、创意短片的分镜视频都挂在 storyboard/drama 下）
+  if (String(query.home_only || '') === '1') {
+    sql += " AND storyboard_id IS NULL AND (drama_id = 0 OR drama_id IS NULL)";
+  }
   // 与 Go 前端行为对齐：请求 status=processing 时，同时包含“刚结束”的记录（5 分钟内变为 completed/failed），
   // 这样轮询刷新后任务不会从列表消失，无需改 Vue
   if (query.status === 'processing') {
