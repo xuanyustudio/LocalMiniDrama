@@ -1,0 +1,59 @@
+[
+  {
+    "service_type": "image",
+    "provider": "pixelrouter",
+    "api_protocol": "pixelrouter",
+    "name": "Pixel Router 文生图",
+    "base_url": "https://pixelrouter.ai/v1",
+    "api_key": "",
+    "model": [
+      "bytedance/seedream-5-5",
+      "auto"
+    ],
+    "default_model": "bytedance/seedream-5-5",
+    "endpoint": "/generations",
+    "query_endpoint": "/generations/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "pixelrouter",
+    "api_protocol": "pixelrouter",
+    "name": "Pixel Router 分镜生图",
+    "base_url": "https://pixelrouter.ai/v1",
+    "api_key": "",
+    "model": [
+      "bytedance/seedream-5-5",
+      "auto"
+    ],
+    "default_model": "bytedance/seedream-5-5",
+    "endpoint": "/generations",
+    "query_endpoint": "/generations/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "video",
+    "provider": "pixelrouter",
+    "api_protocol": "pixelrouter",
+    "name": "Pixel Router 视频生成",
+    "base_url": "https://pixelrouter.ai/v1",
+    "api_key": "",
+    "model": [
+      "meta/muse-video-2",
+      "auto"
+    ],
+    "default_model": "meta/muse-video-2",
+    "endpoint": "/generations",
+    "query_endpoint": "/generations/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

@@ -363,6 +363,7 @@
           </template>
           <el-select v-model="form.api_protocol" style="width: 100%" placeholder="选择接口规范（自定义厂商必选）" clearable>
             <el-option label="OpenAI 兼容（大多数中转站默认）" value="openai" />
+            <el-option v-if="['image', 'storyboard_image', 'video'].includes(form.service_type)" label="Pixel Router（图片 / 视频）" value="pixelrouter" />
             <el-option label="OpenRouter（统一文本 / 图片 / 视频 / TTS）" value="openrouter" />
             <el-option label="万有引力 API / lxmone.xyz（Seedance 2.5 / 2.0 / Wan 3.0 / MiniMax H3 / GPT-Image-2）" value="wanyou" />
             <el-option label="火山引擎（豆包 Seedream / Seedance）" value="volcengine" />
@@ -1460,6 +1461,7 @@ const providerConfigs = {
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
     { id: 'qwen_image', name: '通义千问', models: ['qwen-image-3.0', 'qwen-image-3.0-pro'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
+    { id: 'pixelrouter', name: 'Pixel Router', models: ['bytedance/seedream-5-5', 'auto'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
   ],
@@ -1472,6 +1474,7 @@ const providerConfigs = {
     { id: 'gemini', name: 'Google Gemini', models: ['gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-3.1-flash-image-preview', 'gemini-3-pro-image-preview'] },
     { id: 'openai', name: 'OpenAI', models: ['dall-e-3', 'dall-e-2'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-image-2.5-flash', 'agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
+    { id: 'pixelrouter', name: 'Pixel Router', models: ['bytedance/seedream-5-5', 'auto'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['black-forest-labs/flux-3-image-klein', 'black-forest-labs/flux.2-klein-4b', 'google/gemini-3.1-flash-image-preview', 'bytedance-seed/seedream-5-0-lite'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['gpt-image-2', 'gpt-image-2.6', 'seedream-5.0-pro', 'nano-banana-3', 'nana-banana-2.1'] }
   ],
@@ -1506,6 +1509,7 @@ const providerConfigs = {
     { id: 'openai', name: 'OpenAI', models: ['sora-2', 'sora-2-pro'] },
     { id: 'xai', name: 'xAI Grok Imagine', models: ['grok-imagine-video'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-video-2.5-flash', 'agnes-video-2.5', 'agnes-video-v2.0'] },
+    { id: 'pixelrouter', name: 'Pixel Router', models: ['meta/muse-video-2', 'auto'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['x-ai/grok-imagine-video-1.5-lite', 'x-ai/grok-imagine-video-1.5', 'google/veo-3.1-lite'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['seedance2.5-720s', 'seedance2.5-480s', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'sd2.0-720p', 'wan3.0-video', 'minimax-h3-8s', 'minimax-h3-15s', 'minimax-h3-30s'] },
   ],
@@ -1544,6 +1548,7 @@ const providerProtocolMap = {
   qwen: 'openai',
   deepseek: 'openai',
   agnes: 'openai',
+  pixelrouter: 'pixelrouter',
   openrouter: 'openrouter',
   wanyou: 'wanyou',
   jimeng_ai_api: 'jimeng_ai_api',
@@ -1573,6 +1578,7 @@ function getBaseUrlForProvider(provider) {
   if (p === 'jimeng_material_api') return 'https://silvamux.tingyutech.com'
   if (p === 'xai' || p === 'grok') return 'https://api.x.ai'
   if (p === 'agnes') return 'https://apihub.agnes-ai.com/v1'
+  if (p === 'pixelrouter') return 'https://pixelrouter.ai/v1'
   if (p === 'openrouter') return 'https://openrouter.ai/api/v1'
   if (p === 'wanyou') return 'https://lxmone.xyz/v1'
   return 'https://api.chatfire.site/v1'
@@ -1673,6 +1679,8 @@ const endpointPreviewInfo = computed(() => {
   } else if (service_type === 'image' || service_type === 'storyboard_image') {
     if (endpoint) {
       submitPath = endpoint
+    } else if (proto === 'pixelrouter' || p === 'pixelrouter') {
+      submitPath = '/generations'
     } else if (proto === 'openrouter' || p === 'openrouter') {
       submitPath = '/images'
     } else if (proto === 'volcengine' || p === 'volcengine' || p === 'volces') {
@@ -1713,6 +1721,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = '/v1/videos'
     } else if (proto === 'agnes' || p === 'agnes') {
       submitPath = '/videos'
+    } else if (proto === 'pixelrouter' || p === 'pixelrouter') {
+      submitPath = '/generations'
     } else if (proto === 'openrouter' || p === 'openrouter') {
       submitPath = '/videos'
     } else if (proto === 'wanyou' || p === 'wanyou') {
@@ -1759,6 +1769,8 @@ const endpointPreviewInfo = computed(() => {
       queryPath = /agnes-video-2\.5/.test(m)
         ? '/agnesapi?video_id={videoId}&model_name={model}'
         : '/videos/{taskId}'
+    } else if (proto === 'pixelrouter' || p === 'pixelrouter') {
+      queryPath = '/generations/{taskId}'
     } else if (proto === 'openrouter' || p === 'openrouter') {
       queryPath = '/videos/{taskId}'
     } else if (proto === 'wanyou' || p === 'wanyou') {

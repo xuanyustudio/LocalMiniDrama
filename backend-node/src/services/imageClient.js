@@ -93,6 +93,7 @@ function getProxyExpireHours() {
  */
 function inferProtocol(provider, model) {
   const p = String(provider || '').toLowerCase();
+  if (p === 'pixelrouter') return 'pixelrouter';
   if (p === 'openrouter') return 'openrouter';
   if (p === 'wanyou') return 'wanyou';
   if (p === 'dashscope' || p === 'qwen_image') return 'dashscope';
@@ -1818,6 +1819,12 @@ async function callImageApi(db, log, opts) {
   const autoNegativePrompt = (refCountForNeg > 1 || isVolcOrSeedream) ? ANTI_SPLIT_NEGATIVE_PROMPT : '';
   const userNegFragment = (user_negative_prompt && String(user_negative_prompt).trim()) || '';
   const mergedNegativePrompt = mergeNegativePromptFragments(autoNegativePrompt, userNegFragment);
+
+  if (protocol === 'pixelrouter') {
+    return require('./pixelRouter').generate(config, 'image', model, effectivePrompt, {
+      ...opts, aspect_ratio: mapOpenRouterImageAspectRatio(size)
+    });
+  }
 
   if (protocol === 'openrouter') {
     return callOpenRouterImageApi(config, log, {

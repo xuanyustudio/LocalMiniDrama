@@ -119,6 +119,9 @@ function createConfig(db, log, req) {
     } else if (p === 'cheap_seedance2' && st === 'video') {
       endpoint = '/v1/videos';
       queryEndpoint = '/v1/videos/{taskId}';
+    } else if (p === 'pixelrouter') {
+      endpoint = '/generations';
+      queryEndpoint = '/generations/{taskId}';
     } else if (p === 'openrouter') {
       if (st === 'text') endpoint = '/chat/completions';
       else if (st === 'image' || st === 'storyboard_image') endpoint = '/images';

@@ -38,6 +38,7 @@ function inferVideoProtocol(provider) {
   if (p === 'xai' || p === 'grok') return 'xai';
   if (p === 'agnes') return 'agnes';
   if (p === 'minimax_h3') return 'minimax_h3';
+  if (p === 'pixelrouter') return 'pixelrouter';
   if (p === 'openrouter') return 'openrouter';
   if (p === 'wanyou') return 'wanyou';
   return 'openai';
@@ -1233,6 +1234,7 @@ function buildQueryUrl(config, taskId, extras = {}) {
   const base = (config.base_url || '').replace(/\/$/, '');
   let defaultEp;
   if (isSora) defaultEp = '/v1/videos/{taskId}';
+  else if (proto === 'pixelrouter') defaultEp = '/generations/{taskId}';
   else if (proto === 'openrouter' || proto === 'wanyou') defaultEp = '/videos/{taskId}';
   else if (proto === 'xai') defaultEp = '/v1/videos/{taskId}';
   else if (proto === 'veo3') defaultEp = '/v1/video/query?id={taskId}';
@@ -4679,6 +4681,10 @@ async function callVideoApi(db, log, opts) {
     });
   }
 
+  if (protocol === 'pixelrouter') {
+    return require('./pixelRouter').generate(config, 'video', model, prompt, opts);
+  }
+
   // OpenRouter protocol (api_protocol = 'openrouter')
   if (protocol === 'openrouter') {
     return callOpenRouterVideoApi(config, log, {
@@ -4919,6 +4925,9 @@ async function callVideoApi(db, log, opts) {
 async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 300, intervalMs = 10000) {
   const provider = (config.provider || '').toLowerCase();
   const protocol = resolveVideoProtocol(config);
+  if (protocol === 'pixelrouter') {
+    return require('./pixelRouter').poll(config, 'video', taskId, maxAttempts, intervalMs);
+  }
   const isDashScope = protocol === 'dashscope';
   const isGemini = protocol === 'gemini';
   const isVidu = protocol === 'vidu';
