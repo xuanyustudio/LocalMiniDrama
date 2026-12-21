@@ -1268,7 +1268,11 @@ const showAiConfigDialog = ref(false)
 const vendorLockEnabled = ref(false)
 const user = ref(getUser())
 
-function onLogout() {
+async function onLogout() {
+  // 先同步注销认证中心会话（白模工作台一并登出），失败也不阻塞本地退出
+  try {
+    await authAPI.logout()
+  } catch (_) {}
   clearAuth()
   window.location.href = '/login'
 }

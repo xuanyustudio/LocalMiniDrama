@@ -2,9 +2,13 @@ import request from '@/utils/request'
 
 /** 登录委托 hai-v2b 认证中心；本系统不管理用户 */
 export const authAPI = {
-  /** mode: 'platform'（账号+密码）| 'enterprise'（企业编码+账号+密码） */
+  /** 统一登录（Casdoor）：{ username, password } */
   login(payload) {
     return request.post('/auth/login', payload)
+  },
+  /** 退出：同步注销认证中心会话，返回 { ok, logout_url }（Casdoor 全局退出地址，可选） */
+  logout() {
+    return request.post('/auth/logout')
   },
   me() {
     return request.get('/auth/me')

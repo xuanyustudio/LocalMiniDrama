@@ -29,6 +29,7 @@ function setupRouter(cfg, db, log) {
   const auth = require('./auth')(db, cfg, log);
   const { authRequired, requireAdmin, checkOwnership } = require('../middleware/auth').create(db, cfg, log);
   r.post('/auth/login', auth.login);
+  r.post('/auth/logout', authRequired, auth.logout);
   r.get('/auth/me', authRequired, auth.me);
   r.get('/auth/v2b-url', authRequired, auth.v2bUrl);
   r.get('/auth/v2b-session-status', authRequired, auth.v2bSessionStatus);

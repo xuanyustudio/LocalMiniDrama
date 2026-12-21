@@ -301,6 +301,59 @@ async function v2bSessionLogin(db, log, cfg, uid, { mode, org_code, username, pa
   return { ok: true, user: remote.user, v2bSession };
 }
 
+/** 清掉本地缓存的认证中心会话（内存 + 数据库） */
+function clearV2bSession(db, uid) {
+  const id = Number(uid);
+  try {
+    v2bSessionStore.delete(id);
+  } catch (_) {}
+  try {
+    db.prepare('UPDATE users SET v2b_session = NULL, v2b_session_expires = NULL WHERE id = ?').run(id);
+  } catch (_) {}
+}
+
+/**
+ * 调认证中心 /api/logout 注销服务端会话（v2b 会返回可选 Casdoor 全局退出地址）。
+ * 失败不影响平台退出流程。
+ */
+async function remoteLogout(cfg, sessionToken, log) {
+  if (!sessionToken) return { ok: true, logoutUrl: '' };
+  const base = authBaseUrl(cfg);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(base + '/api/logout', {
+      method: 'POST',
+      headers: { ...V2B_JSON_HEADERS, Cookie: 'v2b_session=' + encodeURIComponent(sessionToken) },
+      signal: controller.signal,
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      log && log.warn && log.warn('auth center logout rejected', { status: res.status, detail: body?.detail || body });
+      return { ok: false, logoutUrl: '' };
+    }
+    return { ok: true, logoutUrl: String(body?.logout_url || '') };
+  } catch (e) {
+    log && log.warn && log.warn('auth center logout failed', { base, error: e.message });
+    return { ok: false, logoutUrl: '' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 平台退出：注销认证中心会话 → 清本地缓存（无论认证中心是否成功都清） */
+async function logout(db, log, cfg, uid) {
+  const token = getStoredV2bSession(db, uid);
+  let logoutUrl = '';
+  if (token) {
+    const r = await remoteLogout(cfg, token, log);
+    if (r.logoutUrl) logoutUrl = r.logoutUrl;
+  }
+  clearV2bSession(db, uid);
+  log && log.info && log.info('user logout', { uid: Number(uid), v2b_logout: !!token });
+  return { ok: true, logoutUrl };
+}
+
 function verifyToken(token) {
   if (!cachedSecret || !token) return null;
   try {
@@ -315,4 +368,4 @@ function getUserById(db, id) {
   return row ? publicUser(row) : null;
 }
 
-module.exports = { initSecret, login, verifyToken, getUserById, authBaseUrl, getStoredV2bSession, getV2bSessionRemainingSeconds, v2bSessionLogin };
+module.exports = { initSecret, login, logout, verifyToken, getUserById, authBaseUrl, getStoredV2bSession, getV2bSessionRemainingSeconds, v2bSessionLogin };

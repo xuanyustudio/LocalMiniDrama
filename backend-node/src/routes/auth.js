@@ -98,6 +98,23 @@ function routes(db, cfg, log) {
       response.success(res, { ready: expiresIn > 0, expires_in: expiresIn });
     },
 
+    /**
+     * 退出登录：注销认证中心会话（v2b /api/logout）+ 清本地缓存与浏览器 Cookie。
+     * 返回 logout_url（Casdoor 全局退出地址，前端可选跳转）。
+     */
+    logout: async (req, res) => {
+      try {
+        const r = await authService.logout(db, log, cfg, req.user.id);
+        // 清浏览器里的同名 Cookie（Domain/Path 必须与下发时一致才能清掉）
+        const opts = v2bSessionCookieOptions(req);
+        res.clearCookie('v2b_session', { domain: opts.domain, path: opts.path, httpOnly: true, sameSite: opts.sameSite, secure: opts.secure });
+        response.success(res, { ok: true, logout_url: r.logoutUrl || '' });
+      } catch (err) {
+        log.error('logout', { error: err.message });
+        response.internalError(res, err.message);
+      }
+    },
+
     /** 白模工作台会话重建：输入认证中心账号密码，静默缓存会话（不改平台登录态） */
     v2bLogin: async (req, res) => {
       try {
