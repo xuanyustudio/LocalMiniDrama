@@ -330,3 +330,7 @@ LocalMiniDrama/
 [⬇️ 立即下载](https://github.com/xuanyustudio/LocalMiniDrama/releases) · [📖 快速开始文档](docs/quickstart.md) · [🗺 画布文档](docs/plans/2026-06-15-drama-canvas-workflow-plan.md)
 
 </div>
+
+### Pixel Router 图片与视频
+
+在「AI 配置」导入 `各大平台中转站配置/PixelRouter-海外.json`，分别填写正式密钥并选择图片、分镜图或视频模型。默认使用 Seedream 5.5 和 Muse Video 2，也可选择 auto。图片每次上限 0.10 美元，视频每次上限 0.80 美元。参考图与首尾帧需要 HTTPS 链接，本地素材不会自动上传。视频中断时请使用原任务 ID 查询，避免重复提交。
