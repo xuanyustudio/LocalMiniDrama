@@ -1610,11 +1610,27 @@
       <section class="section card">
         <h2 class="section-title">视频配置</h2>
         <div class="config-grid">
+          <el-form-item label="视频模型">
+            <el-select
+              v-model="sbVideoModel"
+              style="width: 200px"
+              clearable
+              placeholder="默认模型"
+            >
+              <el-option-group v-for="g in sbVideoModelGroups" :key="g.label" :label="g.label">
+                <el-option v-for="m in g.models" :key="m.value" :label="m.value" :value="m.value" />
+              </el-option-group>
+            </el-select>
+          </el-form-item>
           <el-form-item label="分辨率">
+            <!-- 选项随所选视频模型变化（能力表见 constants/videoModelCaps.js） -->
             <el-select v-model="videoResolution" style="width: 160px">
-              <el-option label="480p" value="480p" />
-              <el-option label="720p" value="720p" />
-              <el-option label="1080p" value="1080p" />
+              <el-option
+                v-for="r in sbVideoCaps.resolutions"
+                :key="r"
+                :label="r === 'auto' ? '默认清晰度' : r"
+                :value="r"
+              />
             </el-select>
           </el-form-item>
           <!--
@@ -2678,6 +2694,7 @@ import { useTheme } from '@/composables/useTheme'
 import { useFilmStore } from '@/stores/film'
 import { useGenerationTaskStore, GEN_RESOURCE } from '@/stores/generationTaskStore'
 import { getProjectTerms } from '@/constants/shortVideoPresets'
+import { resolveVideoCaps, resolutionForApi } from '@/constants/videoModelCaps'
 import { syncGeneratingSetsFromStore, buildEpisodeContext, buildExtractTaskMeta, isEpisodeExtractRunning } from '@/composables/useGenerationTaskSync'
 import { dramaAPI } from '@/api/drama'
 import { generationAPI } from '@/api/generation'
@@ -2835,6 +2852,48 @@ const scriptContent = computed({
   set: (v) => store.setScriptContent(v)
 })
 const videoResolution = storeVideoResolution
+
+// ===== 视频模型选择（每个项目可独立选模型，未选则用 AI 配置里的默认） =====
+const sbVideoModel = ref('')
+const sbVideoConfigs = ref([])
+const sbVideoModelOptions = computed(() => {
+  const out = []
+  for (const cfg of sbVideoConfigs.value || []) {
+    const models = Array.isArray(cfg.model) ? cfg.model : (cfg.model ? [cfg.model] : [])
+    for (const m of models) if (m) out.push({ label: m, value: m, group: cfg.name || cfg.provider || '视频配置' })
+  }
+  return out
+})
+const sbVideoModelGroups = computed(() => {
+  const map = new Map()
+  for (const o of sbVideoModelOptions.value) {
+    if (!map.has(o.group)) map.set(o.group, [])
+    map.get(o.group).push(o)
+  }
+  return [...map.entries()].map(([label, models]) => ({ label, models }))
+})
+/** 未选模型时按第一个可用模型推断能力（与后端默认配置一致） */
+const sbVideoEffectiveModel = computed(() => {
+  if (sbVideoModel.value) return sbVideoModel.value
+  return sbVideoModelOptions.value[0]?.value || ''
+})
+const sbVideoCaps = computed(() => resolveVideoCaps(sbVideoEffectiveModel.value))
+async function loadSbVideoModels() {
+  try {
+    const res = await aiAPI.list('video')
+    const list = Array.isArray(res) ? res : (res?.items || res?.data || res?.list || [])
+    sbVideoConfigs.value = Array.isArray(list) ? list.filter((c) => c && c.is_active !== 0) : []
+  } catch (_) {
+    sbVideoConfigs.value = []
+  }
+}
+// 切换模型后校正分辨率（不在新模型支持范围内就回退到第一个可选项）
+watch(sbVideoCaps, (caps) => {
+  const cur = String(videoResolution.value || '').toUpperCase()
+  const hit = (caps.resolutions || []).find((r) => String(r).toUpperCase() === cur)
+  videoResolution.value = hit || caps.resolutions[0]
+}, { immediate: true })
+
 const videoMusic = ref('')
 const videoSfx = ref('')
 const videoQuality = ref('high')
@@ -6646,7 +6705,8 @@ async function onGenerateSbVideo(sb) {
       reference_image_urls: referenceUrls,
       style: getSelectedStyle(),
       aspect_ratio: projectAspectRatio.value || '16:9',
-      resolution: videoResolution.value || undefined,
+      resolution: resolutionForApi(videoResolution.value) || undefined,
+      model: sbVideoModel.value || undefined,
       duration: getSbVideoDurationForApi(sb),
     })
     if (res?.task_id) {
@@ -7102,7 +7162,8 @@ async function startBatchVideoGeneration() {
             reference_image_urls: refUrls,
             style: getSelectedStyle(),
             aspect_ratio: projectAspectRatio.value || '16:9',
-            resolution: videoResolution.value || undefined,
+            resolution: resolutionForApi(videoResolution.value) || undefined,
+            model: sbVideoModel.value || undefined,
             duration: getSbVideoDurationForApi(sb),
           })
           if (res?.task_id) {
@@ -7821,7 +7882,8 @@ async function runOneClickPipeline(textOnly = false) {
               reference_image_urls: refUrls,
               style,
               aspect_ratio: projectAspectRatio.value || '16:9',
-              resolution: videoResolution.value || undefined,
+              resolution: resolutionForApi(videoResolution.value) || undefined,
+              model: sbVideoModel.value || undefined,
               duration: getSbVideoDurationForApi(sb),
             })
             if (res?.task_id) {
@@ -8165,7 +8227,8 @@ async function runRepairPipeline() {
               last_frame_url: vLast,
               reference_image_urls: refUrls,
               aspect_ratio: projectAspectRatio.value || '16:9',
-              resolution: videoResolution.value || undefined,
+              resolution: resolutionForApi(videoResolution.value) || undefined,
+              model: sbVideoModel.value || undefined,
               duration: getSbVideoDurationForApi(sb),
             })
             if (res?.task_id) {
@@ -8253,6 +8316,7 @@ function applyRouteToStore() {
 
 onMounted(async () => {
   loadPipelineConcurrency()
+  loadSbVideoModels()
   applyRouteToStore()
 })
 

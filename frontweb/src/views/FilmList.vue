@@ -1217,6 +1217,7 @@ import { shortFilmAPI } from '@/api/shortFilm'
 import { videosAPI } from '@/api/videos'
 import { templateAPI } from '@/api/template'
 import { shortVideoKinds, SHORT_VIDEO_DEFAULT_ASPECT, getShortVideoKind } from '@/constants/shortVideoPresets'
+import { resolveVideoCaps, pickSupported, resolutionForApi } from '@/constants/videoModelCaps'
 import { generationStyleOptions } from '@/constants/styleOptions'
 import { authAPI } from '@/api/auth'
 import { getUser, clearAuth, getToken } from '@/utils/auth'
@@ -2428,62 +2429,8 @@ const heroModelConfigs = ref({ image: [], video: [] })
 // 视频生成分辨率（'auto' = 不指定，沿用模型默认）
 const heroVideoResolution = ref('auto')
 
-/**
- * 视频模型能力表：按模型名匹配（顺序优先），决定可选分辨率 / 时长 / 画幅。
- * 'auto' 表示不传该参数（沿用上游默认）；'adaptive' 表示跟随参考图比例。
- */
-const VIDEO_MODEL_CAPS = [
-  {
-    re: /happywan-prime/i,
-    resolutions: ['auto', '720P', '1080P', '4K'],
-    durations: ['auto', 5, 10, 15, 30],
-    ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],
-  },
-  {
-    re: /happywan/i,
-    resolutions: ['auto', '480P', '720P', '1080P'],
-    durations: ['auto', 5, 10, 15, 30],
-    ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],
-  },
-  {
-    re: /kling/i,
-    resolutions: ['auto', '720P', '1080P'],
-    durations: [5, 10],
-    ratios: ['16:9', '9:16', '1:1'],
-  },
-  {
-    re: /seedance|doubao|volc/i,
-    resolutions: ['auto', '480P', '720P', '1080P'],
-    durations: [5, 10],
-    ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
-  },
-  {
-    re: /vidu/i,
-    resolutions: ['auto', '720P', '1080P'],
-    durations: [4, 8],
-    ratios: ['16:9', '9:16', '1:1'],
-  },
-  {
-    re: /wan2|wanx/i,
-    resolutions: ['auto', '480P', '720P', '1080P'],
-    durations: [5, 10],
-    ratios: ['16:9', '9:16', '1:1'],
-  },
-  {
-    // MiniMax H3（当前默认）：768P / 2K 两档，时长 4-15 秒
-    re: /h3/i,
-    resolutions: ['auto', '768P', '2K'],
-    durations: ['auto', 4, 5, 8, 10, 15],
-    ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
-  },
-]
-const VIDEO_CAPS_DEFAULT = {
-  resolutions: ['auto', '720P', '1080P'],
-  durations: [5, 10],
-  ratios: ['16:9', '9:16', '1:1'],
-}
-
-/* heroVideoEffectiveModel / heroVideoCaps / watch 放在 heroVideoModelGroups 之后定义
+/* 模型能力表来自 constants/videoModelCaps.js（与制作页共用）
+   heroVideoEffectiveModel / heroVideoCaps / watch 放在 heroVideoModelGroups 之后定义
    （watch 是 immediate，必须等 groups 就绪，否则触发 TDZ 报错） */
 function toConfigList(res) {
   if (Array.isArray(res)) return res
@@ -2516,11 +2463,7 @@ const heroVideoEffectiveModel = computed(() => {
 })
 
 /** 当前模型支持的参数集合（分辨率 / 时长 / 画幅） */
-const heroVideoCaps = computed(() => {
-  const m = String(heroVideoEffectiveModel.value || '')
-  const hit = VIDEO_MODEL_CAPS.find((c) => c.re.test(m))
-  return hit || VIDEO_CAPS_DEFAULT
-})
+const heroVideoCaps = computed(() => resolveVideoCaps(heroVideoEffectiveModel.value))
 
 // 切换模型后校正已选值：不在新模型支持范围内就回退到第一个可选项
 watch(
