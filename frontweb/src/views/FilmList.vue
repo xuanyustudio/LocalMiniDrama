@@ -603,7 +603,7 @@
 
           <!-- 我的图片 -->
           <div class="view-head"><h2 class="view-title">我的图片</h2></div>
-          <div v-loading="myImagesLoading" class="res-grid">
+          <div v-loading="myImagesLoading" class="res-grid res-grid--images">
             <div
               v-for="img in myImages"
               :key="'img-' + img.id"
@@ -3741,6 +3741,30 @@ html.light .main { background: #ffffff; }
   border-color: rgba(99, 102, 241, 0.55);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+/* 「我的图片」与首页推荐模板卡同尺寸：固定 150px 宽、3:4 封面、左对齐、12px 间距 */
+.res-grid--images {
+  grid-template-columns: repeat(auto-fill, 150px);
+  justify-content: start;
+  gap: 12px;
+}
+/* 去掉卡片容器（与首页模板卡一致：裸封面 + 下方名称） */
+.res-grid--images .rcard {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.res-grid--images .rcard-cover {
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.res-grid--images .rcard:hover .rcard-cover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(31, 41, 55, 0.16);
+}
+
 .rcard-cover {
   position: relative;
   aspect-ratio: 3 / 4;
@@ -3798,6 +3822,9 @@ html.light .main { background: #ffffff; }
   backdrop-filter: blur(4px);
 }
 .rcard-body { padding: 10px 12px 12px; min-width: 0; overflow: hidden; }
+/* 「我的图片」小卡片：文字区对齐首页模板卡的名称行（紧贴封面、单行） */
+.res-grid--images .rcard-body { padding: 7px 2px 0; background: transparent; }
+.res-grid--images .rcard-desc { font-size: 12px; -webkit-line-clamp: 1; line-height: 1.4; }
 .rcard-title {
   margin: 0 0 4px;
   font-size: 14px;
