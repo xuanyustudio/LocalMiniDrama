@@ -3,6 +3,7 @@ const multer = require('multer');
 const response = require('../response');
 const uploadService = require('../services/uploadService');
 const shortFilmService = require('../services/shortFilmService');
+const videoClient = require('../services/videoClient');
 
 // 短片创作上传：参考图 / 参考视频 / 参考音频混合（单文件上限 200MB）
 const allowedTypes = [
@@ -88,6 +89,15 @@ function routes(db, cfg, log) {
         mergeUrls(body.ref_urls, refs, shortFilmService.MAX_REF_IMAGES);
         mergeUrls(body.ref_video_urls, refVideos, 3);
         mergeUrls(body.ref_audio_urls, refAudios, 3);
+        const shouldGenerate = String(body.generate == null ? '1' : body.generate) !== '0';
+        // 预检放在建记录之前：Key 无效 / 端点不可达这类必然失败直接返回错误，让首页弹提示，
+        // 也避免留下一条永远停在「生成中」的脏记录。
+        if (shouldGenerate) {
+          const probe = await videoClient.probeVideoConfig(db, log, body.model);
+          if (!probe.ok) {
+            return response.error(res, 502, 'VIDEO_CONFIG_INVALID', probe.error);
+          }
+        }
         const filmRow = shortFilmService.createFilm(db, log, {
           title: body.title,
           prompt,
@@ -100,7 +110,7 @@ function routes(db, cfg, log) {
           aspectRatio: body.aspect_ratio || '16:9',
           userId: req.user?.id ?? null,
         });
-        if (String(body.generate == null ? '1' : body.generate) !== '0') {
+        if (shouldGenerate) {
           const started = shortFilmService.startGeneration(db, log, filmRow.id);
           if (!started.ok) {
             return response.error(res, started.status || 500, 'GENERATE_FAILED', started.error);

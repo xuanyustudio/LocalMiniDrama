@@ -1,6 +1,7 @@
 const response = require('../response');
 const videoService = require('../services/videoService');
 const taskService = require('../services/taskService');
+const videoClient = require('../services/videoClient');
 const { normalizeAspectRatioForApi } = require('../services/videoClient');
 const { currentUserId } = require('../context/userContext');
 
@@ -16,9 +17,14 @@ function routes(db, log) {
         response.internalError(res, err.message);
       }
     },
-    create: (req, res) => {
+    create: async (req, res) => {
       try {
         const body = req.body || {};
+        // 预检：Key 无效 / 端点不可达直接返回错误（生成是异步的，否则前端只能看到「生成中」）
+        const probe = await videoClient.probeVideoConfig(db, log, body.model);
+        if (!probe.ok) {
+          return response.error(res, 502, 'VIDEO_CONFIG_INVALID', probe.error);
+        }
         const task = taskService.createTask(db, log, 'video_generation', String(body.drama_id || ''));
         const now = new Date().toISOString();
         const dramaId = Number(body.drama_id) || 0;

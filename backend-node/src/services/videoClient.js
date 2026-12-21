@@ -1055,6 +1055,73 @@ function getVolcVideoBase(config) {
 }
 
 /**
+ * 提交前的视频配置预检：把「Key 无效 / 端点不可达 / 未配置」这类必然失败
+ * 拦在任务创建之前，让前端能立刻弹错，而不是等异步任务失败后才发现。
+ *
+ * 只对能可靠判定的协议生效（dashscope 系，含 HappyWan）；其余返回 skipped 不拦截。
+ * 结果按配置缓存 60 秒，避免每次提交都多打一次上游。
+ */
+const videoProbeCache = new Map(); // configId → { ok, error, at }
+const VIDEO_PROBE_TTL = 60 * 1000;
+
+async function probeVideoConfig(db, log, modelHint) {
+  let config = null;
+  try {
+    config = getDefaultVideoConfig(db, modelHint);
+  } catch (_) {}
+  if (!config) return { ok: false, error: '未找到可用的视频模型配置，请先在「AI 配置」里添加并启用' };
+
+  const protocol = resolveVideoProtocol(config, modelHint);
+  if (protocol !== 'dashscope') return { ok: true, skipped: true };
+
+  const cacheKey = String(config.id || config.name || '');
+  const hit = cacheKey ? videoProbeCache.get(cacheKey) : null;
+  if (hit && Date.now() - hit.at < VIDEO_PROBE_TTL) return { ok: hit.ok, error: hit.error };
+
+  const label = config.name || '视频模型';
+  const base = String(config.base_url || '').replace(/\/$/, '');
+  const apiKey = String(config.api_key || '').trim();
+  let out = { ok: true };
+  if (!base) out = { ok: false, error: `${label} 缺少 Base URL` };
+  else if (!apiKey) out = { ok: false, error: `${label} 缺少 API Key` };
+  else {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      // 查一个不存在的任务：401/403 = 凭证无效；其余（200 UNKNOWN / 404）视为可用
+      const res = await fetch(base + '/api/v1/tasks/__probe__', {
+        headers: { Authorization: 'Bearer ' + apiKey },
+        signal: controller.signal,
+      });
+      if (res.status === 401 || res.status === 403) {
+        const text = await res.text().catch(() => '');
+        let detail = '';
+        try {
+          detail = JSON.parse(text)?.message || '';
+        } catch (_) {}
+        // 上游报错是英文，转成可操作的中文提示（原始信息保留在日志里）
+        const friendly = /invalid\s*api-?\s*key|unauthori[sz]ed|forbidden/i.test(detail)
+          ? 'API Key 无效，请到「AI 配置」里检查'
+          : detail || 'API Key 无效或未开通该模型';
+        out = { ok: false, error: `${label} 鉴权失败：${friendly}` };
+        if (log && log.warn) log.warn('video probe auth detail', { config: label, upstream: detail });
+      }
+    } catch (e) {
+      out =
+        e.name === 'AbortError'
+          ? { ok: false, error: `${label} 预检超时，请检查 Base URL 或网络` }
+          : { ok: false, error: `${label} 不可达：${e.message}` };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (cacheKey) videoProbeCache.set(cacheKey, { ...out, at: Date.now() });
+  if (!out.ok && log && log.warn) log.warn('video config probe failed', { config: label, error: out.error });
+  return out;
+}
+
+/**
  * 显式选择 volcengine_omni 时，默认使用方舟任务接口；自定义 endpoint 仍可覆盖。
  */
 function buildVideoUrl(config, options = {}) {
@@ -5258,6 +5325,7 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
 
 module.exports = {
   getDefaultVideoConfig,
+  probeVideoConfig,
   callVideoApi,
   pollVideoTask,
   buildVideoUrl,
