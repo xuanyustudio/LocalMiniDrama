@@ -2,11 +2,14 @@
  * 首次启动播种默认 AI 厂商配置：
  *   - 图片 / 分镜图 / 视频：私有化 H3（HAI 网关）
  *   - 文本对话：私有化 qwen（OpenAI 兼容的 strata 接口）
+ *   - 视频：HappyWan（千问AI平台，DashScope 异步协议；Base/Key/模型可用环境变量覆盖）
  *
- * 幂等：某 service_type 已存在任何未删除配置时跳过，不覆盖用户自己的选择。
+ * 幂等：某 service_type 已存在任何未删除配置时跳过，不覆盖用户自己的选择；
+ *       HappyWan 按「名称」判重，已存在则不重复插入。
  * Key / BaseURL 可用环境变量覆盖（云部署换 Key 不用改代码）：
  *   HAI_API_KEY / HAI_API_BASE        图片、分镜图、视频（H3）
  *   TEXT_API_KEY / TEXT_API_BASE / TEXT_MODEL   文本对话
+ *   HAPPYWAN_API_KEY / HAPPYWAN_API_BASE / HAPPYWAN_MODEL   视频（HappyWan）
  */
 const DEFAULT_HAI_BASE = 'http://36.138.206.92:60788/mgpu-node3-prod/hai/api/v1';
 const DEFAULT_HAI_KEY = 'hai_EtajHJDeADfM2B-SoQJYd3Xs07auL9a901rWgIsrrY4';
@@ -23,6 +26,13 @@ const H3_TARGETS = [
 
 const DISPLAY_NAME = 'H3 私有化';
 const TEXT_DISPLAY_NAME = 'qwen';
+
+// HappyWan（千问AI平台）：DashScope 异步视频协议，Base 不能带 /api/v1
+const DEFAULT_HAPPYWAN_BASE = 'https://cn-beijing.maas.qianwenaiapi.com';
+const DEFAULT_HAPPYWAN_MODEL = 'happywan';
+const HAPPYWAN_NAME = 'HappyWan';
+const HAPPYWAN_VIDEO_ENDPOINT = '/api/v1/services/aigc/video-generation/video-synthesis';
+const HAPPYWAN_TASK_ENDPOINT = '/api/v1/tasks/{taskId}';
 
 function seedDefaultAiConfigs(db, log) {
   const base = String(process.env.HAI_API_BASE || DEFAULT_HAI_BASE).replace(/\/$/, '');
@@ -64,6 +74,35 @@ function seedDefaultAiConfigs(db, log) {
     ).run(TEXT_DISPLAY_NAME, textBase, textKey, JSON.stringify([textModel]), textModel, now, now);
     seeded += 1;
     if (log) log.info('Seeded default text AI config', { provider: '私有化', model: textModel });
+  }
+
+  // ── 视频：HappyWan（千问AI平台，DashScope 异步任务协议）─────────
+  // 不抢默认（is_default=0），只有用户在「AI 配置 / 制作页」显式选择时才用它。
+  const hasHappyWan = db
+    .prepare("SELECT id FROM ai_service_configs WHERE service_type = 'video' AND name = ? AND deleted_at IS NULL LIMIT 1")
+    .get(HAPPYWAN_NAME);
+  if (!hasHappyWan) {
+    const hwBase = String(process.env.HAPPYWAN_API_BASE || DEFAULT_HAPPYWAN_BASE).replace(/\/$/, '');
+    const hwKey = String(process.env.HAPPYWAN_API_KEY || '');
+    const hwModel = String(process.env.HAPPYWAN_MODEL || DEFAULT_HAPPYWAN_MODEL);
+    db.prepare(
+      `INSERT INTO ai_service_configs
+         (service_type, provider, api_protocol, name, base_url, api_key, model, default_model,
+          endpoint, query_endpoint, priority, is_default, is_active, settings, created_at, updated_at)
+       VALUES ('video', 'dashscope', 'dashscope', ?, ?, ?, ?, ?, ?, ?, 90, 0, 1, NULL, ?, ?)`
+    ).run(
+      HAPPYWAN_NAME,
+      hwBase,
+      hwKey,
+      JSON.stringify([hwModel]),
+      hwModel,
+      HAPPYWAN_VIDEO_ENDPOINT,
+      HAPPYWAN_TASK_ENDPOINT,
+      now,
+      now
+    );
+    seeded += 1;
+    if (log) log.info('Seeded HappyWan video config', { base: hwBase, model: hwModel, has_key: !!hwKey });
   }
 
   if (seeded > 0) {
