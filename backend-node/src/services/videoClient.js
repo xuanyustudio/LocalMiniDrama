@@ -162,6 +162,8 @@ function resolveVideoProtocol(config, modelHint) {
     else if (/grok-imagine|grok.*video/.test(modelLower)) protocol = 'xai';
     else if (provider === 'agnes' || /agnes-video|apihub\.agnes-ai\.com/i.test(baseLower)) protocol = 'agnes';
     else if (/\/hai\/api/i.test(baseLower)) protocol = 'hai';
+    // HappyWan（千问AI平台/DashScope 兼容）走 dashscope 视频协议
+    else if (/^happywan(-|$)/i.test(modelLower) || /qianwenaiapi\.com/i.test(baseLower)) protocol = 'dashscope';
   }
   if ((!explicit || protocol === 'openai') && (provider === 'minimax_h3' || isMinimaxH3Model(modelCand))) {
     protocol = 'minimax_h3';
@@ -1665,6 +1667,8 @@ async function callDashScopeVideoApi(config, log, opts) {
     last_frame_url,
     reference_urls,
     duration,
+    aspect_ratio,
+    resolution,
     files_base_url,
     storage_local_path,
     video_gen_id,
@@ -1761,6 +1765,50 @@ async function callDashScopeVideoApi(config, log, opts) {
       model,
       input: { prompt: prompt || '', reference_urls: refs },
       parameters: { prompt_extend: true },
+    };
+  } else if (/^happywan(-|$)/i.test(model)) {
+    // HappyWan（千问AI平台 / DashScope video-synthesis）：
+    // 与 wan 系列不同，首尾帧与参考素材统一放在 input.media[]，参数走 parameters。
+    // 官方限制：first_frame/last_frame 与 reference_* 不能混用；时长 2-45 秒，-1 为智能时长。
+    url = base + DASHSCOPE_VIDEO_GENERATION;
+    const media = [];
+    const firstRaw = (first_frame_url && first_frame_url.trim()) || (image_url && image_url.trim());
+    const firstUrl = await toImageInput(firstRaw);
+    if (firstUrl) media.push({ type: 'first_frame', url: firstUrl });
+    const lastUrl = last_frame_url && last_frame_url.trim() ? await toImageInput(last_frame_url) : null;
+    if (lastUrl) media.push({ type: 'last_frame', url: lastUrl });
+    // 仅在没有任何首尾帧时，才把参考图放进 media（避免混用被拒）
+    if (media.length === 0) {
+      const rawRefs = Array.isArray(reference_urls) ? reference_urls.filter(Boolean).slice(0, 50) : [];
+      for (const r of rawRefs) {
+        const u = await toImageInput(r);
+        if (u) media.push({ type: 'reference_image', url: u });
+      }
+    }
+    const useReference = media.some((m) => String(m.type).startsWith('reference'));
+    // 分辨率：480P / 720P / 1080P（4K 仅 happywan-prime 支持）
+    const resRaw = String(resolution || '720P').toUpperCase().replace(/\s/g, '');
+    const hwRes = /^480P?$/.test(resRaw) ? '480P'
+      : /^720P?$/.test(resRaw) ? '720P'
+      : /^1080P?$/.test(resRaw) ? '1080P'
+      : /4K/.test(resRaw) ? '4K'
+      : '720P';
+    // 画幅：编辑/延长必须 adaptive，其余允许标准比例
+    const ratioRaw = String(aspect_ratio || '').trim();
+    const hwRatio = /^(21:9|16:9|4:3|1:1|3:4|9:16|adaptive)$/i.test(ratioRaw) ? ratioRaw : 'adaptive';
+    // 时长：2-45 整数，未指定给 -1（智能时长）
+    let hwDur = Number(dur);
+    if (!Number.isFinite(hwDur) || hwDur < 2 || hwDur > 45) hwDur = -1;
+    body = {
+      model,
+      input: { prompt: prompt || '', media },
+      parameters: {
+        reference_task_type: useReference ? 'reference' : 'auto',
+        resolution: hwRes,
+        ratio: hwRatio,
+        duration: hwDur,
+        audio: true,
+      },
     };
   } else {
     return { error: '????????????: ' + model };
@@ -4392,6 +4440,9 @@ async function callVideoApi(db, log, opts) {
       last_frame_url: opts.last_frame_url,
       reference_urls: opts.reference_urls,
       duration: opts.duration,
+      // HappyWan 需要画幅与分辨率（wan 系列分支自行忽略这两个参数）
+      aspect_ratio: opts.aspect_ratio,
+      resolution: opts.resolution,
       files_base_url: opts.files_base_url,
       storage_local_path: opts.storage_local_path,
       video_gen_id: opts.video_gen_id,
