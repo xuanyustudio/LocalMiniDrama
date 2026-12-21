@@ -44,6 +44,8 @@ request.interceptors.response.use(
     }
     const msg = backendMsg || error.message || '网络错误'
     ElMessage.error(msg)
+    // 标记已弹过，组件用 toastError(e) 时不会重复弹（见 utils/error.js）
+    error.__shown = true
     // 将真实错误信息写回 message，使组件 catch 块可直接用 e.message 获取可读内容
     if (backendMsg) error.message = backendMsg
     return Promise.reject(error)

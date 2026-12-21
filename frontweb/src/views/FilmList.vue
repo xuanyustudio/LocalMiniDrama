@@ -1201,6 +1201,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { toastError } from '@/utils/error'
 import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files, Film, HomeFilled, VideoPlay, Loading, Mic, Monitor, Search, ArrowUp } from '@element-plus/icons-vue'
 import ShortFilmGrid from '@/components/ShortFilmGrid.vue'
 import { useTheme } from '@/composables/useTheme'
@@ -1248,7 +1249,7 @@ async function doUploadLibImg(event, form, api, reloadFn) {
     await api.update(form.id, { image_url: url, local_path: null })
     reloadFn()
     ElMessage.success('图片已更新')
-  } catch (e) { ElMessage.error(e.message || '上传失败') }
+  } catch (e) { toastError(e, '上传失败') }
   finally { form.imgUploading = false }
 }
 
@@ -1279,7 +1280,7 @@ async function doGenerateLibImg(form, prompt, api, reloadFn) {
     await api.update(form.id, { image_url: imageUrl || null, local_path: localPath })
     reloadFn()
     ElMessage.success('AI 图片已生成')
-  } catch (e) { ElMessage.error(e.message || '生成失败') }
+  } catch (e) { toastError(e, '生成失败') }
   finally { form.imgGenerating = false }
 }
 
@@ -1426,11 +1427,11 @@ async function submitEditCharLibrary() {
     showEditCharLibrary.value = false
     loadCharLibraryList()
     loadResList()
-  } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editCharLibrarySaving.value = false }
+  } catch (e) { toastError(e, '保存失败') } finally { editCharLibrarySaving.value = false }
 }
 async function onDeleteCharLibrary(item) {
   try { await ElMessageBox.confirm(`确定删除公共角色「${(item.name || '未命名').slice(0, 20)}」吗？`, '删除确认', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }) } catch { return }
-  try { await characterLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadCharLibraryList() } catch (e) { ElMessage.error(e.message || '删除失败') }
+  try { await characterLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadCharLibraryList() } catch (e) { toastError(e, '删除失败') }
 }
 
 // 公共场景库
@@ -1514,7 +1515,7 @@ async function onResDetailDelete() {
     ElMessage.success('已删除')
     showResDetail.value = false
     loadResList()
-  } catch (e) { ElMessage.error(e.message || '删除失败') }
+  } catch (e) { toastError(e, '删除失败') }
 }
 
 async function loadSceneLibraryList() {
@@ -1545,12 +1546,12 @@ async function submitEditSceneLibrary() {
     showEditSceneLibrary.value = false
     loadSceneLibraryList()
     loadResList()
-  } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editSceneLibrarySaving.value = false }
+  } catch (e) { toastError(e, '保存失败') } finally { editSceneLibrarySaving.value = false }
 }
 async function onDeleteSceneLibrary(item) {
   const name = (item.location || item.time || '未命名').slice(0, 20)
   try { await ElMessageBox.confirm(`确定删除公共场景「${name}」吗？`, '删除确认', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }) } catch { return }
-  try { await sceneLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadSceneLibraryList() } catch (e) { ElMessage.error(e.message || '删除失败') }
+  try { await sceneLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadSceneLibraryList() } catch (e) { toastError(e, '删除失败') }
 }
 
 // 公共道具库
@@ -1594,11 +1595,11 @@ async function submitEditPropLibrary() {
     showEditPropLibrary.value = false
     loadPropLibraryList()
     loadResList()
-  } catch (e) { ElMessage.error(e.message || '保存失败') } finally { editPropLibrarySaving.value = false }
+  } catch (e) { toastError(e, '保存失败') } finally { editPropLibrarySaving.value = false }
 }
 async function onDeletePropLibrary(item) {
   try { await ElMessageBox.confirm(`确定删除公共道具「${(item.name || '未命名').slice(0, 20)}」吗？`, '删除确认', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }) } catch { return }
-  try { await propLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadPropLibraryList() } catch (e) { ElMessage.error(e.message || '删除失败') }
+  try { await propLibraryAPI.delete(item.id); ElMessage.success('已删除'); loadPropLibraryList() } catch (e) { toastError(e, '删除失败') }
 }
 
 const showNewDialog = ref(false)
@@ -1714,7 +1715,7 @@ async function submitNew() {
     loadList()
     router.push('/film/' + drama.id)
   } catch (e) {
-    ElMessage.error(e.message || '创建失败')
+    toastError(e, '创建失败')
   } finally {
     newSaving.value = false
   }
@@ -1854,7 +1855,7 @@ async function applyDramaTemplate(t) {
     loadList()
     router.push('/film/' + drama.id + (firstEpisodeId ? `?episode=${firstEpisodeId}` : ''))
   } catch (e) {
-    ElMessage.error(e.message || '创建失败')
+    toastError(e, '创建失败')
   }
 }
 
@@ -1902,7 +1903,7 @@ async function submitShortNew() {
     loadList()
     router.push('/film/' + drama.id)
   } catch (e) {
-    ElMessage.error(e.message || '创建失败')
+    toastError(e, '创建失败')
   } finally {
     shortNewSaving.value = false
   }
@@ -1927,7 +1928,7 @@ async function submitEdit() {
     ElMessage.success('已保存')
     loadList()
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     editSaving.value = false
   }
@@ -1951,7 +1952,7 @@ function onExport(d) {
     document.body.removeChild(a)
     ElMessage.success('开始下载')
   } catch (e) {
-    ElMessage.error(e.message || '导出失败')
+    toastError(e, '导出失败')
   } finally {
     exportingId.value = null
   }
@@ -1997,7 +1998,7 @@ async function onDelete(d) {
     ElMessage.success('已删除')
     loadList()
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    toastError(e, '删除失败')
   }
 }
 
@@ -2361,7 +2362,7 @@ async function onCreateImage() {
     ElMessage.success('已提交生成，可在「我的项目 → 我的图片」查看进度')
     if (mainView.value === 'projects') loadMyImages()
   } catch (e) {
-    ElMessage.error(e.message || '提交生成失败')
+    toastError(e, '提交生成失败')
   } finally {
     imageGenBusy.value = false
   }
@@ -2574,7 +2575,7 @@ async function onCreateShortFilm() {
     heroFilePreviews.value = []
     if (mainView.value === 'projects') loadMyVideos()
   } catch (e) {
-    ElMessage.error(e.message || '创建失败')
+    toastError(e, '创建失败')
   } finally {
     creatingShortFilm.value = false
   }
@@ -2595,7 +2596,7 @@ async function onDeleteShortFilm(f) {
     await shortFilmAPI.remove(f.id)
     ElMessage.success('已删除')
     loadShortFilms()
-  } catch (e) { ElMessage.error(e.message || '删除失败') }
+  } catch (e) { toastError(e, '删除失败') }
 }
 function startShortFilmPolling() {
   shortFilmTimer = setInterval(() => {

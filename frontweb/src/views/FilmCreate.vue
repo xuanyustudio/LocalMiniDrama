@@ -2689,6 +2689,7 @@ import { useAgentContext } from '@/stores/agentContext'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { toastError } from '@/utils/error'
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Setting, Plus, Minus, Sunny, Moon, MagicStick, Upload, Delete, Check, Loading, WarningFilled, User, Box, Picture, Film, VideoCamera, Document, InfoFilled, Refresh, ZoomIn, QuestionFilled, DocumentAdd, Expand, Fold, VideoPlay, Grid, Close } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
 import { useFilmStore } from '@/stores/film'
@@ -3576,7 +3577,7 @@ async function doExtractFromRef(type) {
         ElMessage.success('已从参考图提取外貌描述')
       }
     } catch (e) {
-      ElMessage.error(e.message || '提取失败，请检查 AI 配置中是否有支持视觉的模型')
+      toastError(e, '提取失败，请检查 AI 配置中是否有支持视觉的模型')
     } finally {
       extractingCharAppearance.value = false
     }
@@ -3592,7 +3593,7 @@ async function doExtractFromRef(type) {
         ElMessage.success('已从参考图提取特征描述')
       }
     } catch (e) {
-      ElMessage.error(e.message || '提取失败，请检查 AI 配置中是否有支持视觉的模型')
+      toastError(e, '提取失败，请检查 AI 配置中是否有支持视觉的模型')
     } finally {
       extractingPropDesc.value = false
     }
@@ -3608,7 +3609,7 @@ async function doExtractFromRef(type) {
         ElMessage.success('已从参考图提取场景描述')
       }
     } catch (e) {
-      ElMessage.error(e.message || '提取失败，请检查 AI 配置中是否有支持视觉的模型')
+      toastError(e, '提取失败，请检查 AI 配置中是否有支持视觉的模型')
     } finally {
       extractingSceneDesc.value = false
     }
@@ -4342,7 +4343,7 @@ async function saveEditingFramePrompt() {
     ElMessage.success('提示词已保存，后续生成将使用此版本')
     showFramePromptEditor.value = false
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     editingFramePromptSaving.value = false
   }
@@ -4360,7 +4361,7 @@ async function regenerateEditingFramePrompt() {
     editingFramePromptText.value = fresh || ''
     ElMessage.success('已重新生成，可编辑后保存')
   } catch (e) {
-    ElMessage.error(e.message || '生成失败')
+    toastError(e, '生成失败')
   } finally {
     editingFramePromptRegenerating.value = false
   }
@@ -4463,7 +4464,7 @@ async function onGenerateSbFrameImage(sb, slot) {
     }
   } catch (e) {
     sb.errorMsg = e.message || '生成失败'
-    ElMessage.error(e.message || '生成失败')
+    toastError(e, '生成失败')
   } finally {
     loadingSet.delete(sb.id)
     genStore.markDone(meta)
@@ -4532,7 +4533,7 @@ async function onGenerateSbImage(sb) {
   } catch (e) {
     console.error(e)
     sb.errorMsg = e.message || '生成失败'
-    ElMessage.error(e.message || '生成失败')
+    toastError(e, '生成失败')
   } finally {
     generatingSbImageIds.delete(sb.id)
     genStore.markDone(meta)
@@ -4586,7 +4587,7 @@ async function doUploadSbImage(sbId, file, slot = 'first') {
     await loadSingleStoryboardMedia(sbId)
     restoreSelectionsFromBackend()
   } catch (e) {
-    ElMessage.error(e.message || '上传失败')
+    toastError(e, '上传失败')
   } finally {
     uploadingSbImageId.value = null
     const next = { ...sbImageUploadSlotById.value }
@@ -4755,7 +4756,7 @@ async function loadDrama() {
     await loadStoryboardMedia()
     await recoverAndSyncEpisodeTasks(ep?.id)
   } catch (e) {
-    ElMessage.error(e.message || '加载失败')
+    toastError(e, '加载失败')
   }
 }
 
@@ -5274,7 +5275,7 @@ async function onPickScriptFromDialog(sourceId) {
     ElMessage.success('已导入故事梗概与剧本（当前工程未切换）')
     scriptWorkbenchMode.value = 'select'
   } catch (e) {
-    ElMessage.error(e.message || '导入失败')
+    toastError(e, '导入失败')
   } finally {
     selectScriptImporting.value = false
   }
@@ -5372,7 +5373,7 @@ async function onImportNovel() {
     showNovelImport.value = false
     novelImportReset()
   } catch (e) {
-    ElMessage.error(e.message || '导入失败')
+    toastError(e, '导入失败')
   } finally {
     novelImporting.value = false
   }
@@ -5397,7 +5398,7 @@ async function onGenerateScript() {
       extra: { created_project: !!result?.created },
     })
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     scriptGenerating.value = false
   }
@@ -5429,7 +5430,7 @@ async function onAddEpisode() {
     await loadDrama()
     ElMessage.success('已添加第' + nextNum + '集')
   } catch (e) {
-    ElMessage.error(e.message || '添加失败')
+    toastError(e, '添加失败')
   }
 }
 
@@ -5503,7 +5504,7 @@ async function doUploadResourceImage(type, id, file) {
     await loadDrama()
     ElMessage.success('上传成功')
   } catch (e) {
-    ElMessage.error(e.message || '上传失败')
+    toastError(e, '上传失败')
   } finally {
     uploadingResourceId.value = null
   }
@@ -5526,7 +5527,7 @@ async function onSetPrimaryImage(type, item, extraPath) {
     }
     await loadDrama()
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    toastError(e, '操作失败')
   }
 }
 
@@ -5544,7 +5545,7 @@ async function onRemoveExtraImage(type, item, extraPath) {
     }
     await loadDrama()
   } catch (e) {
-    ElMessage.error(e.message || '删除失败')
+    toastError(e, '删除失败')
   }
 }
 
@@ -5647,7 +5648,7 @@ async function onUpscaleSbImage(sb) {
     ElMessage.success('超分完成，图片已更新为高清版本')
     await loadSingleStoryboardMedia(sb.id)
   } catch (e) {
-    ElMessage.error(e.message || '超分辨率失败')
+    toastError(e, '超分辨率失败')
   } finally {
     upscalingSbIds.delete(sb.id)
   }
@@ -5731,7 +5732,7 @@ async function onTtsSbDialogue(sb) {
       ElMessage.success('配音已生成')
     }
   } catch (e) {
-    ElMessage.error(e.message || 'TTS 配音失败')
+    toastError(e, 'TTS 配音失败')
   } finally {
     ttsSbIds.delete(sb.id)
   }
@@ -5763,7 +5764,7 @@ async function onTtsSbNarration(sb) {
       ElMessage.success('解说配音已生成')
     }
   } catch (e) {
-    ElMessage.error(e.message || '解说 TTS 失败')
+    toastError(e, '解说 TTS 失败')
   } finally {
     ttsSbNarrationIds.delete(sb.id)
   }
@@ -5947,7 +5948,7 @@ async function onToggleSbUniversalMode(sb) {
     }
   } catch (e) {
     sbCreationMode.value = { ...sbCreationMode.value, [sb.id]: cur }
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   }
 }
 
@@ -6075,7 +6076,7 @@ async function onGenerateUniversalSegmentPrompt(sb, opts = {}) {
     }
     ElMessage.success(force ? '已强制生成全能片段提示词（无图模式）' : '已根据分镜生成全能片段提示词')
   } catch (e) {
-    ElMessage.error(e.message || '生成失败，请检查文本模型配置')
+    toastError(e, '生成失败，请检查文本模型配置')
   } finally {
     generatingUniversalSegmentIds.delete(sb.id)
   }
@@ -6120,7 +6121,7 @@ async function onPolishUniversalSegmentPromptStream(sb, opts = {}) {
     }
     ElMessage.success(force ? '全能片段已强制润色并保存（无图模式）' : '全能片段提示词已润色并保存')
   } catch (e) {
-    ElMessage.error(e.message || '润色失败，请检查文本模型配置')
+    toastError(e, '润色失败，请检查文本模型配置')
   } finally {
     generatingUniversalSegmentIds.delete(sb.id)
   }
@@ -6390,7 +6391,7 @@ async function onPolishSbPrompt() {
       ElMessage.success('通用优化提示词已生成')
     }
   } catch (e) {
-    ElMessage.error(e.message || '生成失败，请检查文本模型配置')
+    toastError(e, '生成失败，请检查文本模型配置')
   } finally {
     sbPromptPolishing.value = false
   }
@@ -6411,7 +6412,7 @@ async function onSaveSbPromptDialog() {
     showSbPromptDialog.value = false
     ElMessage.success('提示词已保存')
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     sbPromptSaving.value = false
   }
@@ -6425,7 +6426,7 @@ async function onSaveSbImagePrompt(sb) {
     editingSbImagePromptId.value = null
     ElMessage.success('图片提示词已保存')
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   }
 }
 
@@ -6481,7 +6482,7 @@ async function onSaveSbVideoFields(sb) {
     await loadDrama()
     ElMessage.success('已保存，视频提示词已按最新规则自动生成')
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   }
 }
 
@@ -6493,7 +6494,7 @@ async function onSaveSbVideoPrompt(sb) {
     editingSbVideoPromptId.value = null
     ElMessage.success('视频提示词已保存')
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   }
 }
 
@@ -6549,7 +6550,7 @@ async function onSplitSbByAudio(sb) {
     await loadDrama()
     ElMessage.success(summary ? `已拆成 ${n} 条：${summary}` : `已拆成 ${n} 条分镜`)
   } catch (e) {
-    ElMessage.error(e.message || '拆镜失败')
+    toastError(e, '拆镜失败')
   } finally {
     splitByAudioLoading.value = false
   }
@@ -6563,7 +6564,7 @@ async function onSaveVideoParams() {
     await onSaveSbVideoFields(sb)
     showVideoParamsDialog.value = false
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    toastError(e, '保存失败')
   } finally {
     videoParamsSaving.value = false
   }
@@ -6577,7 +6578,7 @@ async function onBatchInferParams() {
     await loadDrama()
     ElMessage.success(`摄影参数推断完成，更新了 ${res?.updated ?? 0} 条分镜`)
   } catch (e) {
-    ElMessage.error(e.message || '推断失败')
+    toastError(e, '推断失败')
   } finally {
     inferringParams.value = false
   }
@@ -6606,7 +6607,7 @@ async function onRegenerateLayoutDescription(sb) {
       ElMessage.warning('AI 未返回有效的布局描述')
     }
   } catch (e) {
-    ElMessage.error(e.message || '重新生成布局描述失败')
+    toastError(e, '重新生成布局描述失败')
   } finally {
     regeneratingLayoutSbIds.delete(sb.id)
   }
@@ -6723,7 +6724,7 @@ async function onGenerateSbVideo(sb) {
     }
   } catch (e) {
     sbVideoErrors.value[sb.id] = e.message || '提交失败'
-    ElMessage.error(e.message || '提交失败')
+    toastError(e, '提交失败')
   } finally {
     generatingSbVideoIds.delete(sb.id)
     genStore.markDone(meta)
@@ -6758,7 +6759,7 @@ async function onResumeSbVideoPoll(sb) {
     }
   } catch (e) {
     sbVideoErrors.value[sb.id] = e.message || '继续查询失败'
-    ElMessage.error(e.message || '继续查询失败')
+    toastError(e, '继续查询失败')
   } finally {
     generatingSbVideoIds.delete(sb.id)
     genStore.markDone(meta)
@@ -6808,7 +6809,7 @@ async function onLinkTailFrameToNext(sb) {
       loadSingleStoryboardMedia(nextSb.id)
     ])
   } catch (e) {
-    ElMessage.error(e.message || '尾帧衔接失败')
+    toastError(e, '尾帧衔接失败')
   } finally {
     linkingTailFrameIds.delete(sb.id)
   }
@@ -6854,7 +6855,7 @@ async function onUsePrevTailAsFirst(sb) {
     // 清除可能残留的手动选中（让服务器权威绑定 id 生效）
     delete sbSelectedImgId.value[sb.id]
   } catch (e) {
-    ElMessage.error(e.message || '上镜尾帧设置失败')
+    toastError(e, '上镜尾帧设置失败')
   } finally {
     usingPrevTailAsFirstIds.delete(sb.id)
   }
@@ -6927,7 +6928,7 @@ async function onGenerateStoryboard() {
     })
   } catch (e) {
     // HTTP 错误由 request 拦截器统一展示，此处仅处理拦截器未覆盖的异常
-    if (!e.response) ElMessage.error(e.message || '生成失败')
+    if (!e.response) toastError(e, '生成失败')
   } finally {
     clearInterval(refreshTimer)
     genStore.markDone(meta)
@@ -6953,7 +6954,7 @@ async function onAddSingleStoryboard(){
     ElMessage.success('添加成功')
     await loadDrama() // 刷新列表
   } catch (e) {
-    ElMessage.error(e.message || '添加失败')
+    toastError(e, '添加失败')
   }
 }
 
@@ -6969,7 +6970,7 @@ async function onDeleteSingleStoryboard(id){
     await loadDrama() // 刷新列表
   } catch (e) {
     if (e !== 'cancel') {
-      ElMessage.error(e.message || '删除失败')
+      toastError(e, '删除失败')
     }
   }
 }
@@ -6980,7 +6981,7 @@ async function onInsertStoryboardBefore(sb) {
     ElMessage.success('已在此位置前新增空白分镜')
     await loadDrama()
   } catch (e) {
-    ElMessage.error(e.message || '新增失败')
+    toastError(e, '新增失败')
   }
 }
 
