@@ -396,8 +396,8 @@
                 <span class="rcard-type">{{ resTabLabel }}</span>
               </div>
               <div class="rcard-body">
-                <h3 class="rcard-title">{{ item.name || '未命名' }}</h3>
-                <p class="rcard-desc">{{ item.description || '暂无描述' }}</p>
+                <h3 class="rcard-title">{{ resItemName(item) }}</h3>
+                <p class="rcard-desc">{{ resItemDesc(item) }}</p>
               </div>
             </div>
             <div v-if="!resLoading && resList.length === 0" class="res-empty">
@@ -926,7 +926,7 @@
           <div v-else class="rcard-fallback" style="height: 100%;"><el-icon><PictureFilled /></el-icon></div>
         </div>
         <div class="resd-info">
-          <h3 class="resd-name">{{ resDetail.name || '未命名' }}</h3>
+          <h3 class="resd-name">{{ resItemName(resDetail) }}</h3>
           <div class="resd-rows">
             <div v-if="resDetail.category" class="resd-row">
               <span class="resd-k">分类</span><span>{{ resDetail.category }}</span>
@@ -939,7 +939,7 @@
             </div>
             <div class="resd-row resd-row-top">
               <span class="resd-k">描述</span>
-              <span class="resd-desc-full">{{ resDetail.description || '暂无描述' }}</span>
+              <span class="resd-desc-full">{{ resItemDesc(resDetail) }}</span>
             </div>
             <div v-if="resDetail.created_at" class="resd-row">
               <span class="resd-k">创建时间</span><span>{{ formatDate(resDetail.created_at) }}</span>
@@ -1500,18 +1500,38 @@ function onResDetailEdit() {
   else if (resTab.value === 'scene') openEditSceneLibrary(it)
   else openEditPropLibrary(it)
 }
+/**
+ * 「我的资源」条目名称/描述：场景表没有 name 字段（用 location），角色/道具有 name。
+ * 统一在这里兜底，避免出现「未命名」。
+ */
+function resItemName(item) {
+  if (!item) return '未命名'
+  if (resTab.value === 'scene') {
+    return String(item.location || '').trim() || String(item.name || '').trim() || String(item.time || '').trim() || `场景 ${item.id}`
+  }
+  return String(item.name || '').trim() || String(item.title || '').trim() || `${resTabLabel.value} ${item.id}`
+}
+function resItemDesc(item) {
+  if (!item) return '暂无描述'
+  if (resTab.value === 'scene') {
+    return String(item.description || '').trim() || String(item.prompt || '').trim() || '暂无描述'
+  }
+  return String(item.description || '').trim() || '暂无描述'
+}
+
 async function onResDetailDelete() {
   const it = resDetail.value
   if (!it) return
   try {
     await ElMessageBox.confirm(
-      `确定删除${resTabLabel.value}「${it.name || '未命名'}」吗？删除后不可恢复`,
+      `确定删除${resTabLabel.value}「${resItemName(it)}」吗？删除后不可恢复`,
       '删除确认',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
     )
   } catch { return }
   try {
-    await resApiByTab[resTab.value].remove(it.id)
+    // 三个库 API 的方法名是 delete（不是 remove）
+    await resApiByTab[resTab.value].delete(it.id)
     ElMessage.success('已删除')
     showResDetail.value = false
     loadResList()
