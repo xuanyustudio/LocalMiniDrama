@@ -98,6 +98,34 @@ function deleteById(db, log, id) {
   return result.changes > 0;
 }
 
+/**
+ * 场景图同步进素材库：按 URL 幂等（同一张图重复生成/重试不会重复插入）。
+ * 名字优先用场景地点，没有则退化为「场景 N 场景图」，避免资源中心出现「未命名」。
+ */
+function syncSceneImage(db, log, { scene, dramaId, url, localPath, userId }) {
+  if (!scene) return null;
+  // scenes.image_url 常常是 base64 data URI（几 MB），素材库必须存静态地址，
+  // 否则列表接口会把整段 base64 吐给前端。
+  const rel = localPath ? String(localPath).replace(/^\//, '') : '';
+  const finalUrl = rel ? '/static/' + rel : String(url || '');
+  if (!finalUrl || finalUrl.startsWith('data:')) return null;
+  const exist = db
+    .prepare("SELECT id FROM assets WHERE deleted_at IS NULL AND url = ? AND type = 'image' LIMIT 1")
+    .get(finalUrl);
+  if (exist) return null;
+  const place = String(scene.location || '').trim() || String(scene.time || '').trim();
+  const name = place ? `${place} · 场景图` : `场景 ${scene.id} 场景图`;
+  return create(db, log, {
+    drama_id: dramaId ?? null,
+    name,
+    type: 'image',
+    category: '场景',
+    url: finalUrl,
+    local_path: rel || null,
+    user_id: userId ?? currentUserId(),
+  });
+}
+
 function importFromImage(db, log, imageGenId) {
   const img = db.prepare('SELECT * FROM image_generations WHERE id = ? AND deleted_at IS NULL').get(Number(imageGenId));
   if (!img) return null;
@@ -132,6 +160,7 @@ module.exports = {
   create,
   update,
   deleteById,
+  syncSceneImage,
   importFromImage,
   importFromVideo,
 };

@@ -74,6 +74,7 @@ const uploadService = require('./uploadService');
 const storageLayout = require('./storageLayout');
 const aiClient = require('./aiClient');
 const promptI18n = require('./promptI18n');
+const assetService = require('./assetService');
 
 const LAST_FRAME_TYPES = new Set(['last', 'storyboard_last', 'tail', 'last_frame']);
 
@@ -1526,6 +1527,19 @@ async function processImageGeneration(db, log, imageGenId) {
         } else {
           throw e;
         }
+      }
+      // 场景图同步进素材库（资源中心），名字用场景名而不是“未命名”
+      try {
+        const sceneRow = db.prepare('SELECT id, location, time, prompt FROM scenes WHERE id = ?').get(row.scene_id);
+        assetService.syncSceneImage(db, log, {
+          scene: sceneRow,
+          dramaId: row.drama_id,
+          url: persistedImageUrl,
+          localPath,
+          userId: row.user_id ?? currentUserId(),
+        });
+      } catch (e) {
+        log.warn('[素材库] 场景图入库失败（不影响生成）', { scene_id: row.scene_id, error: e.message });
       }
     }
     log.info('[图生] ✓ 完成', { id: imageGenId, local_path: localPath, total_elapsed: elapsed() });
