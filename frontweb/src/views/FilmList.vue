@@ -140,14 +140,36 @@
                           <el-option v-for="m in g.models" :key="m" :label="m" :value="m" />
                         </el-option-group>
                       </el-select>
+                      <!-- 参数随所选模型变化：分辨率 / 时长 / 画幅均由 heroVideoCaps 提供 -->
+                      <el-select
+                        v-model="heroVideoResolution"
+                        size="small"
+                        class="hero-select"
+                        style="width: 104px"
+                        :disabled="heroBusy || !heroVideoCaps.resolutions.length"
+                      >
+                        <el-option
+                          v-for="r in heroVideoCaps.resolutions"
+                          :key="r"
+                          :label="r === 'auto' ? '默认清晰度' : r"
+                          :value="r"
+                        />
+                      </el-select>
                       <el-select v-model="heroDuration" size="small" class="hero-select" :disabled="heroBusy">
-                        <el-option label="5 秒" :value="5" />
-                        <el-option label="10 秒" :value="10" />
+                        <el-option
+                          v-for="d in heroVideoCaps.durations"
+                          :key="d"
+                          :label="d === 'auto' ? '智能时长' : d + ' 秒'"
+                          :value="d"
+                        />
                       </el-select>
                       <el-select v-model="heroRatio" size="small" class="hero-select" :disabled="heroBusy">
-                        <el-option label="16:9" value="16:9" />
-                        <el-option label="9:16" value="9:16" />
-                        <el-option label="1:1" value="1:1" />
+                        <el-option
+                          v-for="r in heroVideoCaps.ratios"
+                          :key="r"
+                          :label="r === 'adaptive' ? '自适应' : r"
+                          :value="r"
+                        />
                       </el-select>
                     </template>
                     <el-select
@@ -1176,7 +1198,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Edit, Delete, Setting, Plus, User, PictureFilled, Box, Sunny, Moon, Download, Upload, QuestionFilled, FolderOpened, MagicStick, Files, Film, HomeFilled, VideoPlay, Loading, Mic, Monitor, Search, ArrowUp } from '@element-plus/icons-vue'
@@ -2403,6 +2425,66 @@ function clearHeroUploads() {
 const heroImageModel = ref('')
 const heroVideoModel = ref('')
 const heroModelConfigs = ref({ image: [], video: [] })
+// 视频生成分辨率（'auto' = 不指定，沿用模型默认）
+const heroVideoResolution = ref('auto')
+
+/**
+ * 视频模型能力表：按模型名匹配（顺序优先），决定可选分辨率 / 时长 / 画幅。
+ * 'auto' 表示不传该参数（沿用上游默认）；'adaptive' 表示跟随参考图比例。
+ */
+const VIDEO_MODEL_CAPS = [
+  {
+    re: /happywan-prime/i,
+    resolutions: ['auto', '720P', '1080P', '4K'],
+    durations: ['auto', 5, 10, 15, 30],
+    ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],
+  },
+  {
+    re: /happywan/i,
+    resolutions: ['auto', '480P', '720P', '1080P'],
+    durations: ['auto', 5, 10, 15, 30],
+    ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],
+  },
+  {
+    re: /kling/i,
+    resolutions: ['auto', '720P', '1080P'],
+    durations: [5, 10],
+    ratios: ['16:9', '9:16', '1:1'],
+  },
+  {
+    re: /seedance|doubao|volc/i,
+    resolutions: ['auto', '480P', '720P', '1080P'],
+    durations: [5, 10],
+    ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+  {
+    re: /vidu/i,
+    resolutions: ['auto', '720P', '1080P'],
+    durations: [4, 8],
+    ratios: ['16:9', '9:16', '1:1'],
+  },
+  {
+    re: /wan2|wanx/i,
+    resolutions: ['auto', '480P', '720P', '1080P'],
+    durations: [5, 10],
+    ratios: ['16:9', '9:16', '1:1'],
+  },
+  {
+    // MiniMax H3（当前默认）：768P / 2K 两档，时长 4-15 秒
+    re: /h3/i,
+    resolutions: ['auto', '768P', '2K'],
+    durations: ['auto', 4, 5, 8, 10, 15],
+    ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
+  },
+]
+const VIDEO_CAPS_DEFAULT = {
+  resolutions: ['auto', '720P', '1080P'],
+  durations: [5, 10],
+  ratios: ['16:9', '9:16', '1:1'],
+}
+
+/* heroVideoEffectiveModel / heroVideoCaps / watch 放在 heroVideoModelGroups 之后定义
+   （watch 是 immediate，必须等 groups 就绪，否则触发 TDZ 报错） */
 function toConfigList(res) {
   if (Array.isArray(res)) return res
   return res?.items || res?.data || res?.list || []
@@ -2423,6 +2505,34 @@ const heroVideoModelGroups = computed(() => {
   }
   return out
 })
+
+/** 当前实际生效的视频模型：未显式选择时取第一个可用模型（与后端默认配置一致） */
+const heroVideoEffectiveModel = computed(() => {
+  if (heroVideoModel.value) return heroVideoModel.value
+  for (const g of heroVideoModelGroups.value) {
+    if (g.models && g.models.length) return g.models[0]
+  }
+  return ''
+})
+
+/** 当前模型支持的参数集合（分辨率 / 时长 / 画幅） */
+const heroVideoCaps = computed(() => {
+  const m = String(heroVideoEffectiveModel.value || '')
+  const hit = VIDEO_MODEL_CAPS.find((c) => c.re.test(m))
+  return hit || VIDEO_CAPS_DEFAULT
+})
+
+// 切换模型后校正已选值：不在新模型支持范围内就回退到第一个可选项
+watch(
+  heroVideoCaps,
+  (caps) => {
+    if (!caps) return
+    if (!caps.resolutions.includes(heroVideoResolution.value)) heroVideoResolution.value = caps.resolutions[0]
+    if (!caps.durations.includes(heroDuration.value)) heroDuration.value = caps.durations[0]
+    if (!caps.ratios.includes(heroRatio.value)) heroRatio.value = caps.ratios[0]
+  },
+  { immediate: true }
+)
 async function loadHeroModels() {
   try {
     const [img, vid] = await Promise.all([
@@ -2496,8 +2606,12 @@ async function onCreateShortFilm() {
     const fd = new FormData()
     fd.append('prompt', prompt)
     fd.append('title', prompt.slice(0, 20))
-    fd.append('duration', String(heroDuration.value))
-    fd.append('aspect_ratio', heroRatio.value)
+    // 'auto' / 'adaptive' 表示不指定，避免把非法值传给不同厂商
+    if (heroDuration.value !== 'auto') fd.append('duration', String(heroDuration.value))
+    if (heroRatio.value && heroRatio.value !== 'adaptive') fd.append('aspect_ratio', heroRatio.value)
+    if (heroVideoResolution.value && heroVideoResolution.value !== 'auto') {
+      fd.append('resolution', heroVideoResolution.value)
+    }
     if (heroVideoModel.value) fd.append('model', heroVideoModel.value)
     if (heroRefUrls.value.length) fd.append('ref_urls', JSON.stringify(heroRefUrls.value))
     if (heroRefVideos.value.length) fd.append('ref_video_urls', JSON.stringify(heroRefVideos.value))
