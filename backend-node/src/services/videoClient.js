@@ -1786,16 +1786,17 @@ async function callDashScopeVideoApi(config, log, opts) {
       }
     }
     const useReference = media.some((m) => String(m.type).startsWith('reference'));
-    // 分辨率：480P / 720P / 1080P（4K 仅 happywan-prime 支持）
-    const resRaw = String(resolution || '720P').toUpperCase().replace(/\s/g, '');
-    const hwRes = /^480P?$/.test(resRaw) ? '480P'
-      : /^720P?$/.test(resRaw) ? '720P'
-      : /^1080P?$/.test(resRaw) ? '1080P'
-      : /4K/.test(resRaw) ? '4K'
-      : '720P';
-    // 画幅：编辑/延长必须 adaptive，其余允许标准比例
+    // 分辨率：480P / 720P / 1080P / 4K（4K 仅 happywan-prime）。
+    // 未指定时不传，交由服务端默认 1080P（官方默认值就是 1080P，不能硬编码成 720P）。
+    const resRaw = String(resolution || '').toUpperCase().replace(/\s/g, '');
+    let hwRes = '';
+    if (/^480P?$/.test(resRaw)) hwRes = '480P';
+    else if (/^720P?$/.test(resRaw)) hwRes = '720P';
+    else if (/^1080P?$/.test(resRaw)) hwRes = '1080P';
+    else if (/4K/.test(resRaw)) hwRes = '4K';
+    // 画幅：编辑/延长必须 adaptive；UHD/DCI 仅 4K 下有效
     const ratioRaw = String(aspect_ratio || '').trim();
-    const hwRatio = /^(21:9|16:9|4:3|1:1|3:4|9:16|adaptive)$/i.test(ratioRaw) ? ratioRaw : 'adaptive';
+    const hwRatio = /^(21:9|16:9|4:3|1:1|3:4|9:16|adaptive|UHD|DCI)$/i.test(ratioRaw) ? ratioRaw : 'adaptive';
     // 时长：2-45 整数；未指定时给 -1（智能时长），不能用 dur 的默认 10
     let hwDur = duration == null || duration === '' ? NaN : Number(duration);
     if (!Number.isFinite(hwDur) || hwDur < 2 || hwDur > 45) hwDur = -1;
@@ -1807,7 +1808,8 @@ async function callDashScopeVideoApi(config, log, opts) {
       input: hwInput,
       parameters: {
         reference_task_type: useReference ? 'reference' : 'auto',
-        resolution: hwRes,
+        // 只有明确选了分辨率才传（不传 = 服务端默认 1080P）
+        ...(hwRes ? { resolution: hwRes } : {}),
         ratio: hwRatio,
         duration: hwDur,
         audio: true,

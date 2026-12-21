@@ -1628,7 +1628,7 @@
               <el-option
                 v-for="r in sbVideoCaps.resolutions"
                 :key="r"
-                :label="r === 'auto' ? '默认清晰度' : r"
+                :label="r === 'auto' ? (sbVideoCaps.autoLabel || '默认清晰度') : r"
                 :value="r"
               />
             </el-select>

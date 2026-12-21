@@ -10,12 +10,14 @@
 export const VIDEO_MODEL_CAPS = [
   {
     re: /happywan-prime/i,
+    autoLabel: '默认 1080P',
     resolutions: ['auto', '720P', '1080P', '4K'],
     durations: ['auto', 5, 10, 15, 30],
     ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],
   },
   {
     re: /happywan/i,
+    autoLabel: '默认 1080P',
     resolutions: ['auto', '480P', '720P', '1080P'],
     durations: ['auto', 5, 10, 15, 30],
     ratios: ['adaptive', '16:9', '9:16', '4:3', '1:1', '3:4', '21:9'],

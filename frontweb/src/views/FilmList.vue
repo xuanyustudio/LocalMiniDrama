@@ -151,7 +151,7 @@
                         <el-option
                           v-for="r in heroVideoCaps.resolutions"
                           :key="r"
-                          :label="r === 'auto' ? '默认清晰度' : r"
+                          :label="r === 'auto' ? (heroVideoCaps.autoLabel || '默认清晰度') : r"
                           :value="r"
                         />
                       </el-select>
