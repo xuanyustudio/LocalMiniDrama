@@ -938,9 +938,6 @@
         认证中心会话已过期，输入账号密码重新建立（12 小时内免登录，不影响当前平台登录状态）
       </p>
       <el-form label-width="80px" @submit.prevent>
-        <el-form-item v-if="user && user.org_code" label="企业编码">
-          <el-input v-model="v2bLoginForm.org_code" placeholder="企业编码" />
-        </el-form-item>
         <el-form-item label="账号">
           <el-input v-model="v2bLoginForm.username" placeholder="认证中心账号" />
         </el-form-item>
@@ -2154,8 +2151,8 @@ async function onV2bLogin() {
   }
   v2bLoginBusy.value = true
   try {
+    // 统一登录后企业编码由认证中心按组织判定，无需前端传
     await authAPI.v2bLogin({
-      org_code: v2bLoginForm.value.org_code.trim(),
       username: v2bLoginForm.value.username.trim(),
       password: v2bLoginForm.value.password,
     })

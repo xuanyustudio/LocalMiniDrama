@@ -7,15 +7,7 @@
       </div>
 
       <div class="login-card">
-        <div class="login-tabs">
-          <button class="login-tab" :class="{ active: mode === 'enterprise' }" @click="mode = 'enterprise'">企业登录</button>
-          <button class="login-tab" :class="{ active: mode === 'platform' }" @click="mode = 'platform'">平台登录</button>
-        </div>
-
-        <div v-if="mode === 'enterprise'" class="field">
-          <label>企业编码</label>
-          <input v-model="orgCode" type="text" placeholder="输入企业编码" autocomplete="off" />
-        </div>
+        <!-- 统一登录：企业/平台身份由认证中心按组织自动识别，无需填写企业编码 -->
         <div class="field">
           <label>账号</label>
           <input v-model="username" type="text" placeholder="输入账号" autocomplete="username" />
@@ -27,7 +19,7 @@
 
         <p v-if="error" class="login-error">{{ error }}</p>
         <button class="login-btn" :disabled="loading" @click="onLogin">{{ loading ? '登录中…' : '登 录' }}</button>
-        <p class="login-hint">登录后即可开始创作，项目与素材按用户隔离</p>
+        <p class="login-hint">使用统一账号登录，登录后即可开始创作</p>
       </div>
     </div>
   </div>
@@ -40,8 +32,6 @@ import { authAPI } from '@/api/auth'
 import { setAuth, clearAuth } from '@/utils/auth'
 
 const router = useRouter()
-const mode = ref('enterprise')
-const orgCode = ref('')
 const username = ref('')
 const password = ref('')
 const error = ref('')
@@ -51,14 +41,13 @@ async function onLogin() {
   if (loading.value) return
   error.value = ''
   if (!username.value.trim() || !password.value) {
-    error.value = mode.value === 'enterprise' ? '请填写企业编码、账号和密码' : '请填写账号和密码'
+    error.value = '请填写账号和密码'
     return
   }
   loading.value = true
   try {
     const data = await authAPI.login({
-      mode: mode.value,
-      org_code: mode.value === 'enterprise' ? orgCode.value.trim() : '',
+      mode: 'platform',
       username: username.value.trim(),
       password: password.value,
     })

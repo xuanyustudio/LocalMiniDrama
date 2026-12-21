@@ -11,7 +11,8 @@ const jwt = require('jsonwebtoken');
 
 let cachedSecret = null;
 
-const ROLE_MAP = { platform: 'admin', admin: 'admin', maker: 'user', viewer: 'user' };
+// v2b 角色 → 平台角色（v2.1.0 起：platform/admin/maker/viewer/source_creator）
+const ROLE_MAP = { platform: 'admin', admin: 'admin', maker: 'user', viewer: 'user', source_creator: 'user' };
 
 // 认证中心会话缓存（uid → { value, expires }）：白模工作台同源代理注入用，仅内存
 const v2bSessionStore = new Map();
@@ -142,18 +143,43 @@ function upsertShadowUser(db, { username, org_code, display_name, role }, log) {
   return row;
 }
 
-/** 调认证中心 /api/login（含超时与错误归一），返回用户信息与 Set-Cookie */
-async function remoteLogin(cfg, { org, uname, password }, log) {
+/** v2b POST 必须带的头（check_origin 中间件要求 x-v2b: studio） */
+const V2B_JSON_HEADERS = { 'Content-Type': 'application/json', 'x-v2b': 'studio' };
+
+function readSetCookies(res) {
+  return typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : [res.headers.get('set-cookie') || ''];
+}
+
+/** 把 Set-Cookie 数组拼成请求头用的 Cookie 串（服务端后续调用 /api/me、/api/auth/switch） */
+function cookieHeaderFrom(setCookies) {
+  return (setCookies || [])
+    .map((c) => String(c || '').split(';')[0])
+    .filter((c) => c && c.includes('='))
+    .join('; ');
+}
+
+/**
+ * 认证中心登录（v2b v2.1.0+：Casdoor 统一登录）
+ *
+ * 旧接口 POST /api/login 已删除，新流程：
+ *   1. POST /api/auth/login {username,password} → 建立会话（可能返回 choose：双身份）
+ *   2. 双身份时优先切到企业身份：POST /api/auth/switch {code,role}
+ *   3. GET /api/me 取用户信息（企业与角色）
+ *
+ * 企业编码不再由调用方传入，Casdoor 组织名即企业编码。
+ */
+async function remoteLogin(cfg, { uname, password }, log) {
   if (!uname || !password) return { ok: false, status: 400, error: '请输入账号和密码' };
   const base = authBaseUrl(cfg);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(base + '/api/login', {
+    const res = await fetch(base + '/api/auth/login', {
       method: 'POST',
-      // hai-v2b check_origin 中间件要求：POST 必须带 x-v2b: studio（服务端调用不发送 sec-fetch-site，天然非跨站）
-      headers: { 'Content-Type': 'application/json', 'x-v2b': 'studio' },
-      body: JSON.stringify({ code: org, username: uname, password }),
+      headers: V2B_JSON_HEADERS,
+      body: JSON.stringify({ username: uname, password }),
       signal: controller.signal,
     });
     const body = await res.json().catch(() => null);
@@ -161,18 +187,60 @@ async function remoteLogin(cfg, { org, uname, password }, log) {
       log && log.warn && log.warn('auth center login rejected', {
         status: res.status,
         detail: body?.detail || body?.message || body,
-        has_org_code: !!org,
         username: uname,
       });
       const msg =
         body?.detail ||
-        (res.status === 401 ? '企业编码、账号或密码有误，或账号已停用' : '认证中心登录失败，请稍后重试');
-      return { ok: false, status: res.status === 401 ? 401 : 502, error: msg };
+        (res.status === 401
+          ? '账号或密码有误，或账号已停用'
+          : res.status === 429
+            ? '登录请求过于频繁，请稍后再试'
+            : '认证中心登录失败，请稍后重试');
+      return { ok: false, status: res.status === 401 ? 401 : res.status === 429 ? 429 : 502, error: msg };
     }
-    const setCookies = typeof res.headers.getSetCookie === 'function'
-      ? res.headers.getSetCookie()
-      : [res.headers.get('set-cookie') || ''];
-    return { ok: true, user: body, setCookies };
+
+    let setCookies = readSetCookies(res);
+
+    // 双身份（平台管理员 + 企业管理员）：优先用企业身份，白模工作台需要企业上下文
+    const choices = Array.isArray(body?.choose) ? body.choose : [];
+    if (choices.length > 1) {
+      const target = choices.find((c) => c && c.side === 'enterprise') || choices[0];
+      if (target) {
+        try {
+          const sw = await fetch(base + '/api/auth/switch', {
+            method: 'POST',
+            headers: { ...V2B_JSON_HEADERS, Cookie: cookieHeaderFrom(setCookies) },
+            body: JSON.stringify({ code: String(target.code || ''), role: String(target.role || '') }),
+            signal: controller.signal,
+          });
+          if (sw.ok) {
+            const fresh = readSetCookies(sw);
+            if (cookieHeaderFrom(fresh)) setCookies = fresh;
+            log && log.info && log.info('auth center switched identity', {
+              username: uname,
+              code: target.code,
+              role: target.role,
+            });
+          }
+        } catch (e) {
+          log && log.warn && log.warn('auth center switch identity failed', { error: e.message });
+        }
+      }
+    }
+
+    // 取用户信息（企业编码 / 用户名 / 角色）
+    const cookie = cookieHeaderFrom(setCookies);
+    const meRes = await fetch(base + '/api/me', { headers: cookie ? { Cookie: cookie } : {}, signal: controller.signal });
+    const me = await meRes.json().catch(() => null);
+    if (!meRes.ok || !me) {
+      log && log.warn && log.warn('auth center /api/me failed', {
+        status: meRes.status,
+        detail: me?.detail || me,
+      });
+      return { ok: false, status: 502, error: '认证中心未返回用户信息，请稍后重试' };
+    }
+
+    return { ok: true, user: me, setCookies };
   } catch (e) {
     if (e.name === 'AbortError') return { ok: false, status: 504, error: '认证中心响应超时，请稍后重试' };
     log.error('auth center unreachable', { base, error: e.message });
@@ -203,10 +271,9 @@ function captureV2bSession(db, uid, setCookies) {
 
 async function login(db, log, cfg, { mode, org_code, username, password }) {
   const uname = String(username || '').trim();
-  const org = String(org_code || '').trim();
-  if (mode === 'enterprise' && !org) return { ok: false, status: 400, error: '请输入企业编码' };
 
-  const remote = await remoteLogin(cfg, { org: mode === 'enterprise' ? org : '', uname, password: String(password || '') }, log);
+  // Casdoor 统一登录后，企业编码由认证中心按组织自动判定，不再需要前端传
+  const remote = await remoteLogin(cfg, { uname, password: String(password || '') }, log);
   if (!remote.ok) return remote;
   const body = remote.user;
 
@@ -214,8 +281,8 @@ async function login(db, log, cfg, { mode, org_code, username, password }) {
   const role = ROLE_MAP[extRole] || 'user';
   const user = upsertShadowUser(db, {
     username: String(body?.username || uname),
-    org_code: String(body?.code ?? org),
-    display_name: String(body?.name || uname),
+    org_code: String(body?.code ?? ''),
+    display_name: String(body?.displayName || body?.name || uname),
     role,
   }, log);
   const v2bSession = captureV2bSession(db, user.id, remote.setCookies);
@@ -227,9 +294,7 @@ async function login(db, log, cfg, { mode, org_code, username, password }) {
 /** 白模工作台会话重建：当前平台用户输入认证中心账号密码，重建并缓存会话（不改平台登录态） */
 async function v2bSessionLogin(db, log, cfg, uid, { mode, org_code, username, password }) {
   const uname = String(username || '').trim();
-  const org = String(org_code || '').trim();
-  if (mode === 'enterprise' && !org) return { ok: false, status: 400, error: '请输入企业编码' };
-  const remote = await remoteLogin(cfg, { org: mode === 'enterprise' ? org : '', uname, password: String(password || '') }, log);
+  const remote = await remoteLogin(cfg, { uname, password: String(password || '') }, log);
   if (!remote.ok) return remote;
   const v2bSession = captureV2bSession(db, uid, remote.setCookies);
   log.info('v2b session captured for platform user', { uid, username: uname, ext_role: remote.user?.role });
