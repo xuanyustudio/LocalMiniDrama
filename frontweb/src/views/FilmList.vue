@@ -388,7 +388,7 @@
               </el-button>
             </div>
           </div>
-          <div v-loading="resLoading" class="res-grid">
+          <div v-loading="resLoading" class="res-grid res-grid--assets">
             <div v-for="item in resList" :key="resTab + '-' + item.id" class="rcard" @click="openResDetail(item)">
               <div class="rcard-cover">
                 <img v-if="item.image_url || item.local_path" :src="assetImageUrl(item)" alt="" />
@@ -3742,13 +3742,34 @@ html.light .main { background: #ffffff; }
   border-color: rgba(99, 102, 241, 0.55);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-/* 「我的图片 / 我的视频」与首页推荐模板卡（.tpl-grid-desk）同尺寸：210px 宽、左对齐、14px 间距 */
+/* 「我的图片 / 我的视频 / 我的资源」与首页推荐模板卡（.tpl-grid-desk）同尺寸：210px 宽、左对齐、14px 间距 */
 .res-grid--images,
-.res-grid--videos {
+.res-grid--videos,
+.res-grid--assets {
   grid-template-columns: repeat(auto-fill, 210px);
   justify-content: start;
   gap: 14px;
 }
+/* 「我的资源」（角色/场景/道具）：裸封面 + 单行文字 */
+.res-grid--assets .rcard {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.res-grid--assets .rcard-cover {
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.res-grid--assets .rcard:hover .rcard-cover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(31, 41, 55, 0.16);
+}
+.res-grid--assets .rcard-body { padding: 7px 2px 0; background: transparent; }
+.res-grid--assets .rcard-title { margin: 0 0 2px; font-size: 12px; }
+.res-grid--assets .rcard-desc { font-size: 11.5px; -webkit-line-clamp: 1; line-height: 1.4; }
 /* 「我的视频」封面保持 16:9（横版成片不裁切），容器同样去掉 */
 .res-grid--videos .rcard {
   background: transparent;
