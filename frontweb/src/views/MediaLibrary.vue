@@ -312,36 +312,41 @@ onMounted(loadMedia)
   font-size: 14px;
 }
 
+/* 与首页推荐模板卡（.tpl-grid-desk）同尺寸：固定 210px 宽、左对齐、14px 间距 */
 .media-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, 210px);
+  justify-content: start;
+  gap: 14px;
   min-height: 200px;
 }
 
+/* 去掉卡片容器感：封面是唯一视觉主体（与首页模板卡一致） */
 .media-card {
-  background: #fff;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid transparent;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
   cursor: pointer;
-  transition: all .2s;
-  box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
 
-.media-card:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,.1);
-}
-
-.media-card.selected {
-  border-color: #409eff;
+.media-card.selected .media-thumb {
+  outline: 2px solid #409eff;
+  outline-offset: 2px;
 }
 
 .media-thumb {
-  aspect-ratio: 1;
+  aspect-ratio: 3 / 4;
   background: #f3f4f6;
+  border-radius: 12px;
   overflow: hidden;
   position: relative;
+  transition: transform .15s, box-shadow .15s;
+}
+
+.media-card:hover .media-thumb {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(31, 41, 55, .16);
 }
 
 .thumb-img,
@@ -385,8 +390,9 @@ onMounted(loadMedia)
   gap: 6px;
 }
 
+/* 文字区与首页模板卡名称行对齐：紧贴封面、无左右内缩 */
 .media-info {
-  padding: 8px;
+  padding: 7px 2px 0;
 }
 
 .media-name {
