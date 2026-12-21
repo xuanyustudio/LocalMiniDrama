@@ -1796,12 +1796,15 @@ async function callDashScopeVideoApi(config, log, opts) {
     // 画幅：编辑/延长必须 adaptive，其余允许标准比例
     const ratioRaw = String(aspect_ratio || '').trim();
     const hwRatio = /^(21:9|16:9|4:3|1:1|3:4|9:16|adaptive)$/i.test(ratioRaw) ? ratioRaw : 'adaptive';
-    // 时长：2-45 整数，未指定给 -1（智能时长）
-    let hwDur = Number(dur);
+    // 时长：2-45 整数；未指定时给 -1（智能时长），不能用 dur 的默认 10
+    let hwDur = duration == null || duration === '' ? NaN : Number(duration);
     if (!Number.isFinite(hwDur) || hwDur < 2 || hwDur > 45) hwDur = -1;
+    // 文生视频不带 media 字段（与官方示例一致，空数组可能触发校验）
+    const hwInput = { prompt: prompt || '' };
+    if (media.length) hwInput.media = media;
     body = {
       model,
-      input: { prompt: prompt || '', media },
+      input: hwInput,
       parameters: {
         reference_task_type: useReference ? 'reference' : 'auto',
         resolution: hwRes,
