@@ -631,14 +631,14 @@
 
             <!-- 我的视频（首页视频创作生成记录） -->
             <div class="view-head"><h2 class="view-title">我的视频</h2></div>
-            <div v-loading="myVideosLoading" class="res-grid">
+            <div v-loading="myVideosLoading" class="res-grid res-grid--videos">
               <div
                 v-for="v in myVideos"
                 :key="'vid-' + v.id"
                 class="rcard"
                 @click="onMyVideoClick(v)"
               >
-                <div class="rcard-cover" style="aspect-ratio: 16 / 9;">
+                <div class="rcard-cover">
                   <video
                     v-if="videoMediaUrl(v)"
                     :src="videoMediaUrl(v)"
@@ -3741,12 +3741,32 @@ html.light .main { background: #ffffff; }
   border-color: rgba(99, 102, 241, 0.55);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-/* 「我的图片」与首页推荐模板卡同尺寸：固定 150px 宽、3:4 封面、左对齐、12px 间距 */
-.res-grid--images {
-  grid-template-columns: repeat(auto-fill, 150px);
+/* 「我的图片 / 我的视频」与首页推荐模板卡（.tpl-grid-desk）同尺寸：210px 宽、左对齐、14px 间距 */
+.res-grid--images,
+.res-grid--videos {
+  grid-template-columns: repeat(auto-fill, 210px);
   justify-content: start;
-  gap: 12px;
+  gap: 14px;
 }
+/* 「我的视频」封面保持 16:9（横版成片不裁切），容器同样去掉 */
+.res-grid--videos .rcard {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.res-grid--videos .rcard-cover {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.res-grid--videos .rcard:hover .rcard-cover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(31, 41, 55, 0.16);
+}
+.res-grid--videos .rcard-body { padding: 7px 2px 0; background: transparent; }
+.res-grid--videos .rcard-desc { font-size: 12px; -webkit-line-clamp: 1; line-height: 1.4; }
 /* 去掉卡片容器（与首页模板卡一致：裸封面 + 下方名称） */
 .res-grid--images .rcard {
   background: transparent;
