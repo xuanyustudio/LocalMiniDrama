@@ -5,9 +5,14 @@ function list(db, query) {
   const params = [];
   {
     const uidRaw = query.user_id != null && query.user_id !== '' ? Number(query.user_id) : currentUserId();
+    // global=1（资源中心/片库）：自己的素材 + 公共素材（user_id IS NULL，如影视原片）
+    const wantGlobal = query.global === 1 || query.global === '1' || query.global === true;
     if (Number.isFinite(uidRaw) && uidRaw > 0) {
-      sql += ' AND user_id = ?';
+      sql += wantGlobal ? ' AND (user_id = ? OR user_id IS NULL)' : ' AND user_id = ?';
       params.push(uidRaw);
+    } else if (wantGlobal) {
+      // 无登录上下文时只能看到公共素材
+      sql += ' AND user_id IS NULL';
     }
   }
   if (query.drama_id) {
