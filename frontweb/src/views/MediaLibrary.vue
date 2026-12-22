@@ -33,6 +33,8 @@
       >
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
+      <!-- 片库检查：分辨率（长边≥3840）+ 字幕情况，只出报告不删除 -->
+      <el-button size="small" plain :loading="checking" @click="runLibraryCheck">片库检查</el-button>
     </div>
 
     <!-- 上传进度 -->
@@ -53,6 +55,15 @@
         <div class="media-thumb">
           <video v-if="item.type === 'video'" :src="itemUrl(item)" class="thumb-video" muted />
           <img v-else :src="itemUrl(item)" class="thumb-img" />
+          <!-- 片库检查结果角标（只做提示，不删素材） -->
+          <span
+            v-if="checkMap[item.id]"
+            class="media-check"
+            :class="'media-check--' + checkMap[item.id].verdict"
+            :title="(checkMap[item.id].reasons || []).join('\n')"
+          >
+            {{ checkBadgeText(checkMap[item.id]) }}
+          </span>
           <div class="media-overlay">
             <el-icon v-if="selectedIds.has(item.id)" class="check-icon"><CircleCheck /></el-icon>
             <div class="overlay-actions" @click.stop>
@@ -134,12 +145,40 @@ import {
   ZoomIn, Delete, Files
 } from '@element-plus/icons-vue'
 import { uploadAPI } from '@/api/upload'
+import { mediaCheckAPI } from '@/api/mediaCheck'
+import { toastError } from '@/utils/error'
 import request from '@/utils/request'
 
 const loading = ref(false)
 const uploading = ref(false)
 const uploadProgress = ref({ current: 0, total: 0 })
 const mediaItems = ref([])
+// ===== 片库检查（只出报告，不删除）=====
+const checking = ref(false)
+const checkMap = ref({}) // asset id → { verdict, width, height, longSide, is4k, subtitleStreams, reasons }
+function checkBadgeText(r) {
+  if (!r) return ''
+  if (r.verdict === 'fail') return r.longSide ? `${r.width}×${r.height}` : '无法解析'
+  if (r.verdict === 'pass') return '4K'
+  return r.is4k ? '4K·待确认字幕' : '待确认'
+}
+async function runLibraryCheck() {
+  if (checking.value) return
+  checking.value = true
+  try {
+    const res = await mediaCheckAPI.check({ source: 'assets', limit: 100 })
+    const map = {}
+    for (const it of res?.items || []) map[it.id] = it
+    checkMap.value = map
+    const s = res?.summary || {}
+    if (!s.total) ElMessage.warning('素材库里还没有视频素材')
+    else ElMessage.success(`检查完成：${s.total} 条，分辨率不合格 ${s.fail || 0} 条，待人工确认 ${s.manual || 0} 条`)
+  } catch (e) {
+    toastError(e, '片库检查失败')
+  } finally {
+    checking.value = false
+  }
+}
 const mediaType = ref('all')
 const keyword = ref('')
 const page = ref(1)
@@ -394,6 +433,28 @@ onMounted(loadMedia)
 .media-info {
   padding: 7px 2px 0;
 }
+
+/* 片库检查角标（左上角）：红=分辨率不合格 / 蓝=待人工确认 / 绿=通过 */
+.media-check {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 3;
+  max-width: calc(100% - 12px);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(4px);
+}
+.media-check--fail { background: rgba(220, 38, 38, 0.92); }
+.media-check--pass { background: rgba(22, 163, 74, 0.92); }
+.media-check--manual { background: rgba(30, 64, 175, 0.88); }
 
 .media-name {
   display: block;

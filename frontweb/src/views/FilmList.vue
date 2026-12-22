@@ -630,7 +630,18 @@
             </div>
 
             <!-- 我的视频（首页视频创作生成记录） -->
-            <div class="view-head"><h2 class="view-title">我的视频</h2></div>
+            <div class="view-head">
+              <h2 class="view-title">我的视频</h2>
+              <el-button
+                size="small"
+                plain
+                :loading="checkingLibrary"
+                @click="runLibraryCheck"
+                :title="'检查分辨率（长边≥3840）与字幕情况，只出报告不删除'"
+              >
+                片库检查
+              </el-button>
+            </div>
             <div v-loading="myVideosLoading" class="res-grid res-grid--videos">
               <div
                 v-for="v in myVideos"
@@ -650,6 +661,15 @@
                     <el-icon v-if="isGenerating(v)" class="spin"><Loading /></el-icon>
                     <el-icon v-else><VideoPlay /></el-icon>
                   </div>
+                  <!-- 片库检查结果角标（只做提示，不删素材） -->
+                  <span
+                    v-if="libraryCheckMap[v.id]"
+                    class="rcard-check"
+                    :class="'rcard-check--' + libraryCheckMap[v.id].verdict"
+                    :title="(libraryCheckMap[v.id].reasons || []).join('\n')"
+                  >
+                    {{ checkBadgeText(libraryCheckMap[v.id]) }}
+                  </span>
                   <span v-if="isGenerating(v)" class="rcard-status">生成中</span>
                   <span v-else-if="v.status === 'failed'" class="rcard-status rcard-status--fail">生成失败</span>
                   <span v-else class="rcard-type">视频</span>
@@ -1216,6 +1236,7 @@ import { imagesAPI } from '@/api/images'
 import { taskAPI } from '@/api/task'
 import { shortFilmAPI } from '@/api/shortFilm'
 import { videosAPI } from '@/api/videos'
+import { mediaCheckAPI } from '@/api/mediaCheck'
 import { templateAPI } from '@/api/template'
 import { shortVideoKinds, SHORT_VIDEO_DEFAULT_ASPECT, getShortVideoKind } from '@/constants/shortVideoPresets'
 import { resolveVideoCaps, pickSupported, resolutionForApi } from '@/constants/videoModelCaps'
@@ -1291,6 +1312,33 @@ const total = ref(0)
 const showAiConfigDialog = ref(false)
 const vendorLockEnabled = ref(false)
 const user = ref(getUser())
+
+// ===== 片库检查（我的视频 / 资源）：只出报告，不删除 =====
+const checkingLibrary = ref(false)
+const libraryCheckMap = ref({}) // id → { verdict, width, height, longSide, is4k, subtitleStreams, reasons }
+function checkBadgeText(r) {
+  if (!r) return ''
+  if (r.verdict === 'fail') return r.longSide ? `${r.width}×${r.height}` : '无法解析'
+  if (r.verdict === 'pass') return '4K'
+  return r.is4k ? '4K·待确认字幕' : '待确认'
+}
+async function runLibraryCheck() {
+  if (checkingLibrary.value) return
+  checkingLibrary.value = true
+  try {
+    // 我的视频来自 video_generations
+    const res = await mediaCheckAPI.check({ source: 'videos', limit: 100 })
+    const map = {}
+    for (const it of res?.items || []) map[it.id] = it
+    libraryCheckMap.value = map
+    const s = res?.summary || {}
+    ElMessage.success(`检查完成：${s.total || 0} 条，分辨率不合格 ${s.fail || 0} 条，待人工确认 ${s.manual || 0} 条`)
+  } catch (e) {
+    toastError(e, '片库检查失败')
+  } finally {
+    checkingLibrary.value = false
+  }
+}
 
 async function onLogout() {
   // 先同步注销认证中心会话（白模工作台一并登出），失败也不阻塞本地退出
@@ -3809,6 +3857,29 @@ html.light .main { background: #ffffff; }
 }
 .res-grid--videos .rcard-body { padding: 7px 2px 0; background: transparent; }
 .res-grid--videos .rcard-desc { font-size: 12px; -webkit-line-clamp: 1; line-height: 1.4; }
+/* 片库检查结果角标（左上角，红=不合格 / 灰蓝=待人工确认） */
+.rcard-check {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 3;
+  max-width: calc(100% - 12px);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(4px);
+}
+.rcard-check--fail { background: rgba(220, 38, 38, 0.92); }
+.rcard-check--pass { background: rgba(22, 163, 74, 0.92); }
+.rcard-check--manual { background: rgba(30, 64, 175, 0.88); }
+/* 我的视频标题行：标题 + 检查按钮 */
+.view-head .el-button { margin-left: auto; }
 /* 去掉卡片容器（与首页模板卡一致：裸封面 + 下方名称） */
 .res-grid--images .rcard {
   background: transparent;

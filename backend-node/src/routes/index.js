@@ -18,6 +18,7 @@ const imageRoutes = require('./images');
 const videoRoutes = require('./videos');
 const videoMergeRoutes = require('./videoMerges');
 const assetRoutes = require('./assets');
+const mediaCheckRoutes = require('./mediaCheck');
 const audioRoutes = require('./audio');
 const promptOverridesRoutes = require('./promptOverrides');
 const sceneModelMapRoutes = require('./sceneModelMap');
@@ -59,6 +60,7 @@ function setupRouter(cfg, db, log) {
   const videos = videoRoutes(db, log);
   const videoMerges = videoMergeRoutes(db, log);
   const assets = assetRoutes(db, log);
+const mediaCheck = mediaCheckRoutes(db, log);
   const audio = audioRoutes(db, log, cfg);
   const promptOverrides = promptOverridesRoutes.routes(db, log);
 
@@ -306,6 +308,8 @@ function setupRouter(cfg, db, log) {
 
   // ---------- assets ----------
   r.get('/assets', assets.list);
+  // 片库检查（只出报告）：POST /media/check { source, ids?, limit? }
+  r.post('/media/check', mediaCheck.check);
   r.post('/assets', assets.create);
   r.post('/assets/import/image/:image_gen_id', assets.importImage);
   r.post('/assets/import/video/:video_gen_id', assets.importVideo);
