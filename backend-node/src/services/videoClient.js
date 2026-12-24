@@ -5,6 +5,13 @@ const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const aiConfigService = require('./aiConfigService');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { isWanyouConfig, buildWanyouVideoBody, resolveWanyouVideoEndpoint, DEFAULT_WANYOU_BASE_URL } = require('./wanyouConfig');
+const {
+  isImagineArtConfig,
+  buildImagineArtVideoBody,
+  submitImagineArtGeneration,
+  ensureImagineArtPublicUrl,
+  extractImagineArtVideoUrl,
+} = require('./imagineartConfig');
 const { flattenModelIds, pickModelId, ARK_RETIRED_VIDEO_MODELS } = require('./modelId');
 let sharp; try { sharp = require('sharp'); } catch (_) { sharp = null; }
 const { uploadLocalImageToProxy, uploadToImageProxy } = require('./uploadService');
@@ -40,6 +47,7 @@ function inferVideoProtocol(provider) {
   if (p === 'minimax_h3') return 'minimax_h3';
   if (p === 'pixelrouter') return 'pixelrouter';
   if (p === 'openrouter') return 'openrouter';
+  if (p === 'imagineart') return 'imagineart';
   if (p === 'wanyou') return 'wanyou';
   return 'openai';
 }
@@ -199,6 +207,7 @@ function resolveVideoProtocol(config, modelHint) {
   const modelLower = String(modelCand || '').toLowerCase();
   if (!explicit && protocol === 'openai') {
     if (isOpenRouterConfig(config)) protocol = 'openrouter';
+    else if (isImagineArtConfig(config)) protocol = 'imagineart';
     else if (isWanyouConfig(config)) protocol = 'wanyou';
     else if (/api\.x\.ai(\/|$)/.test(baseLower)) protocol = 'xai';
     else if (/grok-imagine|grok.*video/.test(modelLower)) protocol = 'xai';
@@ -1236,6 +1245,7 @@ function buildQueryUrl(config, taskId, extras = {}) {
   if (isSora) defaultEp = '/v1/videos/{taskId}';
   else if (proto === 'pixelrouter') defaultEp = '/generations/{taskId}';
   else if (proto === 'openrouter' || proto === 'wanyou') defaultEp = '/videos/{taskId}';
+  else if (proto === 'imagineart') defaultEp = '/generations/{taskId}/status';
   else if (proto === 'xai') defaultEp = '/v1/videos/{taskId}';
   else if (proto === 'veo3') defaultEp = '/v1/video/query?id={taskId}';
   else if (isDashScope) defaultEp = '/api/v1/tasks/{taskId}';
@@ -3172,6 +3182,74 @@ async function callOpenRouterVideoApi(config, log, opts) {
   return { error: 'OpenRouter 未返回 task_id 或 video_url: ' + JSON.stringify(data).slice(0, 300) };
 }
 
+async function callImagineArtVideoApi(config, log, opts) {
+  const {
+    prompt,
+    model,
+    duration,
+    aspect_ratio,
+    resolution,
+    image_url,
+    first_frame_url,
+    last_frame_url,
+    first_frame_local_path,
+    last_frame_local_path,
+    reference_urls,
+    storage_local_path,
+    video_gen_id,
+  } = opts;
+
+  const rawFirst = (first_frame_url || first_frame_local_path || image_url || '').toString().trim();
+  const rawLast = (last_frame_url || last_frame_local_path || '').toString().trim();
+  const rawRefs = Array.isArray(reference_urls) ? reference_urls.filter(Boolean).map((x) => String(x).trim()) : [];
+
+  try {
+    // ImagineArt 只接受公网 https URL：本地帧/参考图先转 data URL 再上传为素材
+    const toPublicUrl = async (raw, index) => {
+      if (!raw) return null;
+      const resolved = await resolveSoraImageToDataUrl(raw, storage_local_path, log, video_gen_id, index);
+      return ensureImagineArtPublicUrl(config, resolved);
+    };
+    const firstFrameUrl = await toPublicUrl(rawFirst, 0);
+    const lastFrameUrl = await toPublicUrl(rawLast, 1);
+    const resolvedRefs = [];
+    if (!firstFrameUrl && !lastFrameUrl) {
+      for (let i = 0; i < rawRefs.length; i += 1) {
+        const url = await toPublicUrl(rawRefs[i], i + 2);
+        if (url) resolvedRefs.push(url);
+      }
+    }
+
+    const body = buildImagineArtVideoBody({
+      model: model || getModelFromConfig(config) || 'seedance-2.0',
+      prompt,
+      duration,
+      aspect_ratio,
+      resolution,
+      firstFrameUrl,
+      lastFrameUrl,
+      referenceUrls: resolvedRefs,
+    });
+    log.info('[ImagineArt] Video POST', {
+      video_gen_id,
+      model: body.model,
+      duration: body.input.duration,
+      aspect_ratio: body.input.aspect_ratio,
+      resolution: body.input.resolution,
+      has_frames: Boolean(body.input.image_url || body.input.end_image_url),
+      ref_count: Array.isArray(body.input.reference_image_urls) ? body.input.reference_image_urls.length : 0,
+    });
+    const submitted = await submitImagineArtGeneration(config, 'video', body);
+    const directUrl = extractImagineArtVideoUrl({ data: submitted });
+    if (directUrl) return { video_url: directUrl };
+    if (submitted.id) return { task_id: String(submitted.id), status: submitted.status || 'pending' };
+    return { error: 'ImagineArt 未返回 task_id 或 video_url: ' + JSON.stringify(submitted).slice(0, 300) };
+  } catch (e) {
+    log.error('[ImagineArt] Video POST failed', { video_gen_id, error: e.message });
+    return { error: e.message };
+  }
+}
+
 async function callWanyouVideoApi(config, log, opts) {
   const {
     prompt,
@@ -4704,6 +4782,25 @@ async function callVideoApi(db, log, opts) {
     });
   }
 
+  // ImagineArt protocol (api_protocol = 'imagineart')
+  if (protocol === 'imagineart') {
+    return callImagineArtVideoApi(config, log, {
+      prompt,
+      model,
+      duration: opts.duration,
+      aspect_ratio,
+      resolution: opts.resolution,
+      image_url: opts.image_url,
+      first_frame_url: opts.first_frame_url,
+      last_frame_url: opts.last_frame_url,
+      first_frame_local_path: opts.first_frame_local_path,
+      last_frame_local_path: opts.last_frame_local_path,
+      reference_urls: opts.reference_urls,
+      storage_local_path: opts.storage_local_path,
+      video_gen_id: opts.video_gen_id,
+    });
+  }
+
   // WanYou API protocol (api_protocol = 'wanyou', lxmone.xyz)
   if (protocol === 'wanyou') {
     return callWanyouVideoApi(config, log, {
@@ -4933,6 +5030,7 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
   const isVidu = protocol === 'vidu';
   const isSora = protocol === 'sora';
   const isOpenRouter = protocol === 'openrouter';
+  const isImagineArt = protocol === 'imagineart';
   const isWanyou = protocol === 'wanyou';
   const isAgnes = protocol === 'agnes';
   const isMinimaxH3 = protocol === 'minimax_h3';
@@ -5172,6 +5270,26 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
           const contentUrl = `${base}/videos/${encodeURIComponent(data.id || pollTaskId)}/content`;
           log.info('[OpenRouter poll] 完成 (content fallback)', { video_gen_id: videoGenId, video_url: contentUrl });
           return { video_url: contentUrl };
+        }
+        continue;
+      }
+
+      if (isImagineArt) {
+        const gen = data.data || data;
+        const status = gen.status;
+        log.info('[ImagineArt poll] 状态', { video_gen_id: videoGenId, attempt, status, id: gen.id || pollTaskId });
+        if (status === 'failed') {
+          const msg = gen.error || extractPollFailureMessage(data) || 'ImagineArt 视频任务失败';
+          log.warn('[ImagineArt poll] 任务失败', { video_gen_id: videoGenId, msg });
+          return { error: String(msg).slice(0, 500) };
+        }
+        if (status === 'completed') {
+          const videoUrl = extractImagineArtVideoUrl(data);
+          if (videoUrl) {
+            log.info('[ImagineArt poll] 完成', { video_gen_id: videoGenId, video_url: videoUrl });
+            return { video_url: videoUrl };
+          }
+          return { error: 'ImagineArt 视频任务已完成但未返回 video_url: ' + JSON.stringify(gen).slice(0, 300) };
         }
         continue;
       }
@@ -5465,5 +5583,6 @@ module.exports = {
   loadViduReferenceImageBuffer,
   buildOpenRouterVideoBody,
   callOpenRouterVideoApi,
+  callImagineArtVideoApi,
   callWanyouVideoApi,
 };

@@ -12,6 +12,7 @@ function normalizeApiKeyForService(serviceType, apiKey) {
 const { applyDeepSeekConnectivityOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { isWanyouConfig, catalogUrlFromBase, filterWanyouCatalogModels } = require('./wanyouConfig');
+const { isImagineArtConfig, isImagineArtUrl } = require('./imagineartConfig');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -129,6 +130,12 @@ function createConfig(db, log, req) {
         endpoint = '/videos';
         queryEndpoint = '/videos/{taskId}';
       } else if (st === 'tts') endpoint = '/audio/speech';
+    } else if (p === 'imagineart') {
+      if (st === 'image' || st === 'storyboard_image') endpoint = '/image/generate';
+      else if (st === 'video') {
+        endpoint = '/video/generate';
+        queryEndpoint = '/generations/{taskId}/status';
+      }
     } else if (p === 'wanyou') {
       if (st === 'text') endpoint = '/chat/completions';
       else if (st === 'image' || st === 'storyboard_image') endpoint = '/images/generations';
@@ -302,6 +309,33 @@ async function testConnection(opts) {
       const text = await res.text();
       let errMsg = `API Key 无效 (${res.status})`;
       try { const j = JSON.parse(text); errMsg = j.error?.message || j.message || errMsg; } catch {}
+      throw new Error(errMsg);
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`请求失败: ${res.status} ${text.slice(0, 200)}`);
+    }
+    return;
+  }
+
+  // --- ImagineArt：零成本校验 Key（GET /models，key 无效时返回 401）---
+  if (isImagineArtConfig(opts)) {
+    const cleanBase = base.replace(/\/(image\/generate|video\/generate)$/, '');
+    if (!isImagineArtUrl(cleanBase)) {
+      throw new Error('ImagineArt Base URL 必须是 https://api.imagine.art/v1');
+    }
+    const modelsUrl = cleanBase + '/models';
+    const res = await fetch(modelsUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: 'Bearer ' + (opts.api_key || ''),
+        Accept: 'application/json',
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.text();
+      let errMsg = `API Key 无效 (${res.status})`;
+      try { const j = JSON.parse(text); errMsg = j.message || j.error?.message || errMsg; } catch {}
       throw new Error(errMsg);
     }
     if (!res.ok) {
@@ -670,6 +704,39 @@ async function fetchRemoteModels(opts = {}) {
     const rawModels = Array.isArray(payload?.models) ? payload.models : [];
     const models = filterWanyouCatalogModels(rawModels, serviceType);
     return { source: 'wanyou_catalog', models };
+  }
+
+  if (isImagineArtConfig(opts)) {
+    if (!base) {
+      throw new Error('请先填写 Base URL');
+    }
+    const cleanBase = base.replace(/\/(image\/generate|video\/generate)$/, '');
+    if (!isImagineArtUrl(cleanBase)) {
+      throw new Error('ImagineArt Base URL 必须是 https://api.imagine.art/v1');
+    }
+    const headers = { Accept: 'application/json' };
+    if (opts.api_key) {
+      headers.Authorization = 'Bearer ' + String(opts.api_key).trim();
+    }
+    const res = await fetch(`${cleanBase}/models?limit=100`, { method: 'GET', headers });
+    if (res.status === 401 || res.status === 403) {
+      const text = await res.text().catch(() => '');
+      let errMsg = `API Key 无效或无权访问模型列表 (${res.status})`;
+      try { const j = JSON.parse(text); errMsg = j.message || j.error?.message || errMsg; } catch {}
+      throw new Error(errMsg);
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`拉取模型列表失败 (${res.status}): ${text.slice(0, 200)}`);
+    }
+    const body = await res.json();
+    const rawList = Array.isArray(body?.data) ? body.data : [];
+    const wantType = serviceType === 'video' ? 'video' : 'image';
+    const models = rawList
+      .filter((item) => item && item.type === wantType && !item.deprecated_at)
+      .map((item) => String(item.id || '').trim())
+      .filter(Boolean);
+    return { source: 'imagineart_models', models };
   }
 
   if (!base) {
