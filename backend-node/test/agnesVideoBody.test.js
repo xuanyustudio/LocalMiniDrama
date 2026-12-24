@@ -137,6 +137,27 @@ describe('buildAgnesVideo25Body', () => {
     assert.equal(body.size, '2K');
     assert.equal(body.first_frame, 'https://cdn/f.jpg');
     assert.equal(body.last_frame, 'https://cdn/l.jpg');
+    assert.equal(body.aspect_ratio, undefined);
+  });
+
+  it('omits aspect_ratio for flash keyframe even when a ratio is provided', () => {
+    const { body, strategy } = buildAgnesVideo25Body({
+      model: 'agnes-video-2.5-flash',
+      prompt: 'turn around',
+      duration: 5,
+      aspect_ratio: '9:16',
+      resolution: '720p',
+      useOmniReference: false,
+      resolvedRefs: [],
+      firstResolved: 'https://cdn/first.jpg',
+      lastResolved: null,
+    });
+    assert.equal(strategy, 'v25_keyframe');
+    assert.equal(body.mode, 'keyframe');
+    assert.equal(body.size, '720P');
+    assert.equal(body.first_frame, 'https://cdn/first.jpg');
+    assert.equal(body.last_frame, undefined);
+    assert.equal(Object.prototype.hasOwnProperty.call(body, 'aspect_ratio'), false);
   });
 
   it('builds reference mode and caps flash images at 5', () => {
@@ -153,6 +174,7 @@ describe('buildAgnesVideo25Body', () => {
     });
     assert.equal(strategy, 'v25_reference');
     assert.equal(body.mode, 'reference');
+    assert.equal(body.aspect_ratio, '16:9');
     assert.equal(body.images.length, 5);
   });
 
