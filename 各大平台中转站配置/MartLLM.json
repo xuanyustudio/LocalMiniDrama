@@ -1,0 +1,48 @@
+[
+  {
+    "service_type": "image",
+    "provider": "martllm",
+    "api_protocol": "openai",
+    "name": "MartLLM 文生图 (Nano Banana / Seedream / Grok / Qwen / FLUX)",
+    "base_url": "https://api.martllm.com/v1",
+    "api_key": "your_martllm_api_key",
+    "model": [
+      "google/nano-banana-2-1",
+      "bytedance/seedream-v5-5",
+      "x-ai/grok-imagine-image-2-0",
+      "qwen/qwen-image-2-1",
+      "black-forest-labs/flux-2-dev"
+    ],
+    "default_model": "google/nano-banana-2-1",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "text",
+    "provider": "martllm",
+    "api_protocol": "openai",
+    "name": "MartLLM LLM 剧本对话 (DeepSeek / Claude / Gemini / Kimi / GLM / Qwen / MiniMax)",
+    "base_url": "https://api.martllm.com/v1",
+    "api_key": "your_martllm_api_key",
+    "model": [
+      "deepseek/deepseek-v4-pro",
+      "anthropic/claude-sonnet-5.5",
+      "google/gemini-3.8-flash",
+      "moonshotai/kimi-k2.6",
+      "z-ai/glm-5.4",
+      "qwen/qwen4-max",
+      "minimax/minimax-m4"
+    ],
+    "default_model": "deepseek/deepseek-v4-pro",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
