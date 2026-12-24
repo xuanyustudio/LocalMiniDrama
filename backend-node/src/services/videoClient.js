@@ -2644,6 +2644,7 @@ function normalizeAgnesVideo25Size(model, resolution) {
 
 /**
  * Agnes Video 2.5 / 2.5 Flash：OpenAI Videos 兼容参数（mode / seconds / size / aspect_ratio）
+ * keyframe 模式禁止传 aspect_ratio，成片画幅跟随输入图。
  */
 function buildAgnesVideo25Body({
   model,
@@ -2662,12 +2663,12 @@ function buildAgnesVideo25Body({
     prompt: prompt || '',
     seconds: normalizeAgnesVideo25Duration(duration),
     size: normalizeAgnesVideo25Size(model, resolution),
-    aspect_ratio: normalizeAgnesVideo25AspectRatio(aspect_ratio),
   };
   const refs = Array.isArray(resolvedRefs) ? resolvedRefs.filter(Boolean) : [];
   if (useOmniReference && refs.length) {
     const maxImages = flash ? 5 : 9;
     body.mode = 'reference';
+    body.aspect_ratio = normalizeAgnesVideo25AspectRatio(aspect_ratio);
     body.images = refs.slice(0, maxImages);
     return {
       body,
@@ -2681,6 +2682,7 @@ function buildAgnesVideo25Body({
     return { body, strategy: 'v25_keyframe' };
   }
   body.mode = 'text';
+  body.aspect_ratio = normalizeAgnesVideo25AspectRatio(aspect_ratio);
   return { body, strategy: 'v25_text' };
 }
 
