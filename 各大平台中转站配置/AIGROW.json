@@ -1,0 +1,45 @@
+[
+  {
+    "service_type": "image",
+    "provider": "aigrow",
+    "api_protocol": "openai",
+    "name": "AIGROW 文生图 (GPT Image)",
+    "base_url": "https://aigrow.gg/v1",
+    "api_key": "your_aigrow_api_key",
+    "model": [
+      "gpt-image-2.6-flare"
+    ],
+    "default_model": "gpt-image-2.6-flare",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "text",
+    "provider": "aigrow",
+    "api_protocol": "openai",
+    "name": "AIGROW LLM 剧本对话 (Claude / GPT / Gemini / Kimi / GLM)",
+    "base_url": "https://aigrow.gg/v1",
+    "api_key": "your_aigrow_api_key",
+    "model": [
+      "claude-haiku-5.5",
+      "claude-sonnet-5.5",
+      "gpt-6.1-sol",
+      "gemini-3.8-flash",
+      "kimi-k3.1-pro",
+      "glm-5.4",
+      "qwen4-max",
+      "minimax-m4"
+    ],
+    "default_model": "claude-haiku-5.5",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
