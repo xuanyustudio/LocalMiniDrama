@@ -45,7 +45,22 @@ function isOpenRouterConfig(configOrUrl) {
   return isOpenRouterUrl(configOrUrl.base_url);
 }
 
+/** 仅 TrustedRouter 官方 HTTPS 接口域名返回 true；按 base_url 判断，改填其他地址后不再携带应用标识。 */
+function isTrustedRouterConfig(configOrUrl) {
+  const raw = typeof configOrUrl === 'string' ? configOrUrl : configOrUrl?.base_url;
+  try {
+    const { origin, username, password } = new URL(String(raw || '').trim());
+    return origin === 'https://api.trustedrouter.com' && !username && !password;
+  } catch (_) {
+    return false;
+  }
+}
+
 function getOpenRouterAttributionHeaders(configOrUrl) {
+  // TrustedRouter 同样读取这两个请求头，只发送固定的应用名与仓库地址
+  if (isTrustedRouterConfig(configOrUrl)) {
+    return { 'HTTP-Referer': DEFAULT_HTTP_REFERER, 'X-Title': DEFAULT_APP_TITLE };
+  }
   if (!isOpenRouterConfig(configOrUrl)) return {};
   const settings = typeof configOrUrl === 'object' ? parseSettingsObject(configOrUrl.settings) : {};
   const referer =
@@ -66,5 +81,6 @@ module.exports = {
   DEFAULT_APP_TITLE,
   isOpenRouterUrl,
   isOpenRouterConfig,
+  isTrustedRouterConfig,
   getOpenRouterAttributionHeaders,
 };
