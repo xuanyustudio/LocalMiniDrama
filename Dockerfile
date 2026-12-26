@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # 构建参数：
 #   APP_BASE_PATH  部署子路径（如部署在 https://v2b.imar.xin/drama 用 /drama/；默认 /）
 #   NPM_REGISTRY   npm 镜像源（国内可用 https://registry.npmmirror.com）
