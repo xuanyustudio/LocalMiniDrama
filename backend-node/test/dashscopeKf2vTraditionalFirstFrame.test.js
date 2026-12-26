@@ -152,4 +152,23 @@ describe('DashScope 传统模式首帧不被参考图列表吞掉 (#77)', () => 
     assert.equal(body.model, 'wan2.6-i2v-flash');
     assert.ok(String(body.input.img_url).endsWith('/static/sb-main.png'), 'img_url=' + body.input.img_url);
   });
+
+  for (const [model, field] of [
+    ['wanx2.1-vace-plus', 'ref_images_url'],
+    ['wan2.6-r2v-flash', 'reference_urls'],
+  ]) {
+    it(`${model}：参考图读取完成后按顺序提交`, async () => {
+      const db = createTestDb();
+      insertDashScopeConfig(db, fake.baseUrl, model);
+      const refs = ['https://example.com/scene.png', 'https://example.com/role.png'];
+      const rowId = insertTraditionalVideoRow(db, model, refs);
+
+      await videoService.processVideoGeneration(db, silentLog, Number(rowId));
+
+      const submitted = fake.submissions.find((s) => s.body.model === model);
+      const row = db.prepare('SELECT error_msg FROM video_generations WHERE id = ?').get(Number(rowId));
+      assert.ok(submitted, '应提交到 DashScope，实际: ' + row.error_msg);
+      assert.deepEqual(submitted.body.input[field], refs);
+    });
+  }
 });
