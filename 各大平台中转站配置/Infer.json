@@ -1,0 +1,24 @@
+[
+  {
+    "service_type": "text",
+    "provider": "infer",
+    "api_protocol": "openai",
+    "name": "Infer LLM 剧本对话 (Claude / GPT / Grok)",
+    "base_url": "https://infer.flow7.org/v1",
+    "api_key": "your_infer_api_key",
+    "model": [
+      "infer/claude-sonnet-5-5:low-cost",
+      "infer/claude-opus-5-5:low-cost",
+      "infer/gpt-6.3-astra:low-cost",
+      "infer/gpt-6.2-sol:low-cost",
+      "infer/grok-4.7:low-cost"
+    ],
+    "default_model": "infer/claude-sonnet-5-5:low-cost",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
