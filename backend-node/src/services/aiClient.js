@@ -3,6 +3,7 @@ const aiConfigService = require('./aiConfigService');
 const { applyDeepSeekChatOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId, remapArkModelId } = require('./modelId');
+const { applyWorkbenchChatOptions } = require('./workbenchOhmybb');
 const https = require('https');
 const http = require('http');
 
@@ -164,12 +165,15 @@ function postJSONStream(url, headers, body, silenceTimeoutMs = 60000, onProgress
 
       let accumulated = '';
       let sseBuffer = '';
+      let rawBody = '';
       let firstToken = true;
       resetSilenceTimer();
 
       res.on('data', (chunk) => {
         resetSilenceTimer();
-        sseBuffer += chunk.toString('utf-8');
+        const text = chunk.toString('utf-8');
+        rawBody += text;
+        sseBuffer += text;
         // 按行解析 SSE
         const lines = sseBuffer.split('\n');
         sseBuffer = lines.pop(); // 保留不完整的最后一行
@@ -195,6 +199,18 @@ function postJSONStream(url, headers, body, silenceTimeoutMs = 60000, onProgress
 
       res.on('end', () => {
         clearTimeout(silenceTimer);
+        if (!accumulated && rawBody) {
+          try {
+            const json = JSON.parse(rawBody);
+            const content = json.choices?.[0]?.message?.content
+              || json.choices?.[0]?.message?.reasoning_content
+              || '';
+            if (typeof content === 'string' && content) {
+              accumulated = content;
+              if (onProgress) onProgress(accumulated.length, 'first_token', accumulated);
+            }
+          } catch (_) { /* 非 JSON 完整响应时保持原样 */ }
+        }
         resolve({ status: statusCode, body: accumulated });
       });
       res.on('error', (e) => { clearTimeout(silenceTimer); reject(e); });
@@ -454,9 +470,9 @@ async function generateText(db, log, serviceType, userPrompt, systemPrompt, opti
     ...(finalMaxTokens != null ? { max_tokens: finalMaxTokens } : {}),
     ...(json_mode ? { response_format: { type: 'json_object' } } : {}),
   };
-  body = applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body));
+  body = applyWorkbenchChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body)));
   const startMs = Date.now();
-  log.info('AI generateText request', { url: url.slice(0, 60), model, max_tokens: finalMaxTokens ?? '(model default)', json_mode, stream: true });
+  log.info('AI generateText request', { url: url.slice(0, 60), model, max_tokens: body.max_tokens ?? '(model default)', json_mode, stream: true });
   const onProgress = (receivedLen, event, accumulated) => {
     if (event === 'first_token') {
       log.info('AI stream first token', { model, ttft_ms: Date.now() - startMs });
@@ -564,13 +580,13 @@ async function streamGenerateText(db, log, serviceType, userPrompt, systemPrompt
     ...(finalMaxTokens != null ? { max_tokens: finalMaxTokens } : {}),
     ...(json_mode ? { response_format: { type: 'json_object' } } : {}),
   };
-  body = applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body));
+  body = applyWorkbenchChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body)));
   const silenceMs = options.silence_timeout_ms != null ? Number(options.silence_timeout_ms) : 120000;
   const startMs = Date.now();
   log.info('AI streamGenerateText request', {
     url: url.slice(0, 60),
     model,
-    max_tokens: finalMaxTokens ?? '(model default)',
+    max_tokens: body.max_tokens ?? '(model default)',
     json_mode,
     stream: true,
   });
@@ -859,6 +875,7 @@ module.exports = {
   parseMaxTokensLimitFromError,
   resolveArkTextModel,
   applyVolcChatOptions,
+  applyWorkbenchChatOptions,
   clampMaxTokensInBody,
   stripMaxTokensFromBody,
 };

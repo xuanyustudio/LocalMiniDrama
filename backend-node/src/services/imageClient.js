@@ -20,6 +20,11 @@ const {
 } = require('./imagineartConfig');
 const { flattenModelIds, pickModelId } = require('./modelId');
 const seedance2AssetGuards = require('../utils/seedance2AssetGuards');
+const {
+  isWorkbenchOhmybbConfig,
+  generateWorkbenchImage,
+  resolveWorkbenchImageSpec,
+} = require('./workbenchOhmybb');
 
 /** 图生 POST 使用 Node http(s)，默认 10 分钟，避免 undici fetch 大包体/慢链路下模糊失败 */
 const IMAGE_HTTP_TIMEOUT_MS = 600000;
@@ -101,6 +106,7 @@ function getProxyExpireHours() {
  */
 function inferProtocol(provider, model) {
   const p = String(provider || '').toLowerCase();
+  if (p === 'cheap_seedance2') return 'openai';
   if (p === 'pixelrouter') return 'pixelrouter';
   if (p === 'openrouter') return 'openrouter';
   if (p === 'imagineart') return 'imagineart';
@@ -1875,6 +1881,34 @@ async function callImageApi(db, log, opts) {
   const userNegFragment = (user_negative_prompt && String(user_negative_prompt).trim()) || '';
   const mergedNegativePrompt = mergeNegativePromptFragments(autoNegativePrompt, userNegFragment);
 
+  if (isWorkbenchOhmybbConfig(config)) {
+    const rawRefs = Array.isArray(opts.reference_image_urls) ? opts.reference_image_urls.filter(Boolean) : [];
+    const referenceParts = [];
+    for (let i = 0; i < rawRefs.length; i += 1) {
+      const r = String(rawRefs[i]).trim();
+      let part = null;
+      try {
+        part = await resolveWanyouEditImagePart(r, i, opts.storage_local_path);
+        if (!part && opts.files_base_url) {
+          const fullRef = resolveImageRef(r, opts.files_base_url, opts.storage_local_path);
+          if (fullRef && fullRef !== r) {
+            part = await resolveWanyouEditImagePart(fullRef, i, opts.storage_local_path);
+          }
+        }
+      } catch (e) {
+        log?.warn?.('[Workbench] 参考图读取跳过', { image_gen_id, index: i, error: e.message });
+      }
+      if (part) referenceParts.push(part);
+    }
+    return generateWorkbenchImage(config, log, {
+      prompt: effectivePrompt,
+      model,
+      size,
+      image_gen_id,
+      referenceParts,
+    });
+  }
+
   if (protocol === 'pixelrouter') {
     return require('./pixelRouter').generate(config, 'image', model, effectivePrompt, {
       ...opts, aspect_ratio: mapOpenRouterImageAspectRatio(size)
@@ -2322,6 +2356,11 @@ function rowToItem(r) {
 function getStoryboardReferenceLimits(config, modelName) {
   const provider = (config?.provider || '').toLowerCase();
   const protocol = (config?.api_protocol || '').toLowerCase() || inferProtocol(provider, modelName || config?.model);
+  if (isWorkbenchOhmybbConfig(config)) {
+    const spec = resolveWorkbenchImageSpec(modelName || '', null);
+    const total = spec.max_references || 9;
+    return { total, maxCharacters: Math.min(3, total), maxObjects: total };
+  }
   if (protocol === 'kling') {
     return { total: 1, maxCharacters: 1, maxObjects: 1 };
   }
@@ -2404,4 +2443,5 @@ module.exports = {
   callOpenRouterImageApi,
   callImagineArtImageApi,
   callWanyouImageApi,
+  inferProtocol,
 };
