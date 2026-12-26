@@ -348,7 +348,7 @@
         >
           <template #title>
             <span>
-              适合练手与流水剧制作。当前预设都支持全能多图；价格以工作台为准（H3 Fast 约 0.02 元/秒，2.0 Fast 约 1 元/次）。
+              适合练手与流水剧制作。同一工作台密钥也可配置文本和图片模型；价格以工作台为准。
               官网：
               <a href="https://workbench.ohmybb.xyz/" target="_blank" rel="noopener noreferrer" class="cheap-seedance2-link">workbench.ohmybb.xyz</a>
             </span>
@@ -386,6 +386,17 @@
           <div class="protocol-help">
             <div class="ph-section-title">🖼 图片 / 分镜图 协议</div>
             <el-collapse accordion>
+              <el-collapse-item name="cheap-seedance2-img">
+                <template #title><span class="ph-tag ph-tag-img">图片</span> 低价 Seedance2 — 工作台 OpenAI Images</template>
+                <div class="ph-body">
+                  <b>适用场景：</b>与视频共用 workbench.ohmybb.xyz 的 <code>vw_</code> 密钥。<br>
+                  <b>Base URL：</b><code>https://workbench.ohmybb.xyz/api/v1</code><br>
+                  <b>接口规范：</b><code>openai</code><br>
+                  <b>文生图：</b><code>POST /images/generations</code>，使用 <code>resolution</code> + <code>aspect_ratio</code>，不要传像素 <code>size</code>。<br>
+                  <b>参考图 / 分镜：</b><code>POST /images/edits</code>（multipart <code>image</code> / <code>image[]</code>）。<br>
+                  <b>默认模型：</b><code>gpt-image-2.6-count-fd-1</code>
+                </div>
+              </el-collapse-item>
               <el-collapse-item name="openai-img">
                 <template #title><span class="ph-tag ph-tag-img">图片</span> OpenAI 兼容 — 绝大多数中转站默认</template>
                 <div class="ph-body">
@@ -924,7 +935,7 @@ input_reference = (图片文件，可选)</pre>
     <el-dialog
       v-model="oneKeyCheapSeedance2Visible"
       title="一键配置低价 Seedance2"
-      width="520px"
+      width="560px"
       :close-on-click-modal="false"
       @closed="oneKeyCheapSeedance2Key = ''"
     >
@@ -932,9 +943,13 @@ input_reference = (图片文件，可选)</pre>
         <div class="one-key-section">
           <div class="one-key-section-title">📋 将自动创建以下配置</div>
           <ul class="one-key-list">
+            <li><b>文本/对话</b>：工作台语言模型（默认 GLM 5.3，另含 GPT 5.4 / Qwen 3.8 / DeepSeek / Claude / Kimi）— 生成故事剧本</li>
+            <li><b>文本生成图片</b>：工作台图片模型（默认 GPT Image 2.6，另含 GPT Image 2 / 2.5、Seedream、Nano Banana、Qwen Image、Kling Image）— 角色/场景/道具图</li>
+            <li><b>分镜图片生成</b>：同一套图片模型，支持参考图编辑</li>
             <li><b>视频生成</b>：低价 Seedance2（mb-minimax-h3-f-fast-480p / doubao-seedance-2-0-mini-480p / wb-seedance-2-fast / seedance2.5-full-480p / mb-seedance2.5-480p，以及仍在售的 yk-seedance-mini / yk-seedance2.0-fast / yk-seedance2.0），均支持全能模式</li>
           </ul>
-          <p class="one-key-note">会设为视频服务的默认配置；Base URL / 协议 / 端点自动填好。</p>
+          <p class="one-key-note">会分别设为文本、文本生图、分镜图、视频服务的默认配置；Base URL / 协议 / 端点自动填好。</p>
+          <p class="one-key-note">文本模型当前上限为 32KB 输入、1024 输出 Token，长剧本可能被截断。</p>
         </div>
         <div class="one-key-section">
           <div class="one-key-section-title">🔑 如何申请 API Key</div>
@@ -1334,7 +1349,7 @@ function onServiceTypeChange() {
     const p = form.value.provider
     const pcfg = (providerConfigs.jimeng2_character_auth || []).find((x) => x.id === p)
     if (pcfg) {
-      if (!form.value.base_url?.trim()) form.value.base_url = getBaseUrlForProvider(p)
+      if (!form.value.base_url?.trim()) form.value.base_url = getBaseUrlForProvider(p, 'jimeng2_character_auth')
       form.value.modelText = '-'
       form.value.default_model = '-'
       form.value.endpoint = ''
@@ -1442,6 +1457,7 @@ const oneKeyAgnesSaving = ref(false)
 /** 预设厂商与模型（与参考前端一致） */
 const providerConfigs = {
   text: [
+    { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['glm5.3-token-bt-2', 'gpt5.4-token-bt-1', 'qwen3.8-token-zz-3', 'deepseek-flash-token-zz-4', 'deepseek-flash-token-bt-1', 'claude5-token-bt-6', 'glm5.2-token-zz-1', 'deepseek4-token-bt-1', 'claude4-token-bt-1', 'qwen3.8-token-bt-1', 'deepseek4-token-zz-1', 'kimi3-token-bt-1'] },
     { id: 'openai', name: 'OpenAI', models: ['gpt-4o', 'gpt-4', 'gpt-3.5-turbo'] },
     { id: 'volcengine', name: '火山引擎', models: ['deepseek-v4-flash-ga-260731', 'deepseek-v4-1-flash-260910', 'doubao-seed-2-1-lite-260915'] },
     // { id: 'chatfire', name: 'Chatfire', models: ['gemini-3-flash-preview', 'claude-sonnet-4-5-20250929', 'doubao-seed-1-8-251228'] },
@@ -1453,6 +1469,7 @@ const providerConfigs = {
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] }
   ],
   image: [
+    { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2'] },
     { id: 'volcengine', name: '火山引擎', models: ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-4-5-251128'] },
     { id: 'kling', name: '可灵 Kling', models: ['kling-image', 'kling-omni-image'] },
     { id: 'nano_banana', name: 'NanoBanana', models: ['nano-banana-2', 'nano-banana-pro', 'nano-banana'] },
@@ -1468,6 +1485,7 @@ const providerConfigs = {
     { id: 'imagineart', name: 'ImagineArt', models: ['imagineart-2.0', 'imagineart-1.5-pro', 'imagineart-1.5', 'z-image-turbo'] }
   ],
   storyboard_image: [
+    { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2'] },
     { id: 'dashscope', name: '通义万象', models: ['wan2.6-image', 'qwen-image-edit-plus-2026-01-09', 'qwen-image-edit-plus', 'qwen-image-edit-max'] },
     { id: 'volcengine', name: '火山引擎', models: ['doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-0-pro-260628', 'doubao-seedream-4-5-251128'] },
     { id: 'kling', name: '可灵 Kling', models: ['kling-image', 'kling-omni-image'] },
@@ -1561,7 +1579,7 @@ const providerProtocolMap = {
 }
 
 /** 厂商 id → 默认 Base URL（与参考前端 AIConfigDialog 757-775 一致） */
-function getBaseUrlForProvider(provider) {
+function getBaseUrlForProvider(provider, serviceType) {
   if (!provider) return ''
   const p = String(provider).toLowerCase()
   if (p === 'gemini' || p === 'google') return 'https://generativelanguage.googleapis.com'
@@ -1569,7 +1587,11 @@ function getBaseUrlForProvider(provider) {
   if (p === 'minimax') return 'https://api.minimaxi.com/v1'
   if (p === 'volces' || p === 'volcengine') return 'https://ark.cn-beijing.volces.com/api/v3'
   if (p === 'openai') return 'https://api.openai.com/v1'
-  if (p === 'cheap_seedance2') return 'https://workbench.ohmybb.xyz/api/openai'
+  if (p === 'cheap_seedance2') {
+    const st = String(serviceType || '').toLowerCase()
+    if (st === 'text' || st === 'image' || st === 'storyboard_image') return 'https://workbench.ohmybb.xyz/api/v1'
+    return 'https://workbench.ohmybb.xyz/api/openai'
+  }
   if (p === 'deepseek') return 'https://api.deepseek.com'
   if (p === 'dashscope') return 'https://dashscope.aliyuncs.com'
   if (p === 'qwen_image') return 'https://dashscope.aliyuncs.com'
@@ -1838,7 +1860,7 @@ function onProviderChange(providerId) {
     form.value.default_model = ''
     return
   }
-  form.value.base_url = getBaseUrlForProvider(providerId)
+  form.value.base_url = getBaseUrlForProvider(providerId, st)
   form.value.modelText = (p.models || []).join('\n')
   form.value.default_model = (p.models && p.models[0]) || ''
   if (providerId === 'deepseek') {
@@ -1851,11 +1873,21 @@ function onProviderChange(providerId) {
     form.value.endpoint = ''
     form.value.query_endpoint = ''
   }
-  if (st === 'video' && providerId === 'cheap_seedance2') {
-    form.value.api_protocol = 'sora'
-    form.value.endpoint = '/v1/videos'
-    form.value.query_endpoint = '/v1/videos/{taskId}'
-    form.value.supports_universal_omni = true
+  if (providerId === 'cheap_seedance2') {
+    if (st === 'video') {
+      form.value.api_protocol = 'sora'
+      form.value.endpoint = '/v1/videos'
+      form.value.query_endpoint = '/v1/videos/{taskId}'
+      form.value.supports_universal_omni = true
+    } else if (st === 'text') {
+      form.value.api_protocol = 'openai'
+      form.value.endpoint = '/chat/completions'
+      form.value.query_endpoint = ''
+    } else if (st === 'image' || st === 'storyboard_image') {
+      form.value.api_protocol = 'openai'
+      form.value.endpoint = '/images/generations'
+      form.value.query_endpoint = ''
+    }
   }
   if (st === 'video' && (providerId === 'ffir' || providerId === 'klingai')) {
     if (providerId === 'ffir') {
@@ -1895,8 +1927,39 @@ const TONGYI_CONFIGS = [
   { service_type: 'video', name: '通义万相', base_url: 'https://dashscope.aliyuncs.com', provider: 'dashscope', model: ['wan2.2-kf2v-flash'] }
 ]
 
-/** 低价 Seedance2 一键配置（仅视频） */
+const CHEAP_SEEDANCE2_TEXT_MODELS = ['glm5.3-token-bt-2', 'gpt5.4-token-bt-1', 'qwen3.8-token-zz-3', 'deepseek-flash-token-zz-4', 'deepseek-flash-token-bt-1', 'claude5-token-bt-6', 'glm5.2-token-zz-1', 'deepseek4-token-bt-1', 'claude4-token-bt-1', 'qwen3.8-token-bt-1', 'deepseek4-token-zz-1', 'kimi3-token-bt-1']
+const CHEAP_SEEDANCE2_IMAGE_MODELS = ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2']
+
+/** 低价 Seedance2 一键配置：文本 / 图片 / 分镜 / 视频 */
 const CHEAP_SEEDANCE2_CONFIGS = [
+  {
+    service_type: 'text',
+    name: '低价 Seedance2 文本',
+    provider: 'cheap_seedance2',
+    api_protocol: 'openai',
+    base_url: 'https://workbench.ohmybb.xyz/api/v1',
+    endpoint: '/chat/completions',
+    model: CHEAP_SEEDANCE2_TEXT_MODELS,
+    settings: JSON.stringify({ max_tokens: 1024 }),
+  },
+  {
+    service_type: 'image',
+    name: '低价 Seedance2 文本生图',
+    provider: 'cheap_seedance2',
+    api_protocol: 'openai',
+    base_url: 'https://workbench.ohmybb.xyz/api/v1',
+    endpoint: '/images/generations',
+    model: CHEAP_SEEDANCE2_IMAGE_MODELS,
+  },
+  {
+    service_type: 'storyboard_image',
+    name: '低价 Seedance2 分镜图',
+    provider: 'cheap_seedance2',
+    api_protocol: 'openai',
+    base_url: 'https://workbench.ohmybb.xyz/api/v1',
+    endpoint: '/images/generations',
+    model: CHEAP_SEEDANCE2_IMAGE_MODELS,
+  },
   {
     service_type: 'video',
     name: '低价 Seedance2 视频',
@@ -2338,7 +2401,7 @@ async function submitOneKeyCheapSeedance2() {
         settings: cfg.settings || undefined,
       })
     }
-    ElMessage.success('已创建低价 Seedance2 视频配置')
+    ElMessage.success('已创建低价 Seedance2 文本、文本生图、分镜图、视频配置')
     oneKeyCheapSeedance2Visible.value = false
     await loadList()
   } catch (_) {
