@@ -4,7 +4,6 @@
       <div class="header-inner">
         <h1 class="logo" @click="router.push('/')">
           <span class="logo-main">AI创作平台</span>
-          <span class="logo-sub">LocalMiniDrama</span>
         </h1>
         <span class="breadcrumb-sep">›</span>
         <span class="page-title">{{ drama?.title || '剧集管理' }}</span>

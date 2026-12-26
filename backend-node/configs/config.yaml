@@ -1,5 +1,5 @@
 app:
-  name: LocalMiniDrama API
+  name: AI创作平台 API
   version: 1.0.0
   debug: true
   language: zh

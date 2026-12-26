@@ -27,7 +27,9 @@
 
 - 鉴权：①②③④ 全部带 `x-api-key`
 - 产物下载：`GET {scheme://host:port}{download_url}`（download_url 是相对路径，要拼网关源站），同样带 `x-api-key`
-- 轮询终态：`status = completed` 成功；`failed` / `error`（网关返回 HTTP 500/502）失败；`cancelled`（HTTP 499）取消——**这三种必须终止轮询**，非终态错误才继续轮询
+- 轮询终态：`status = completed` 成功；`failed` / `error`（网关返回 HTTP 500/502）失败；`cancelled`（HTTP 499）取消——**这四种必须终止轮询**，非终态错误才继续轮询
+- ⚠️ `generated` **不是终态**：它只表示产物已落盘，任务仍未收尾，必须继续轮询到 `completed`
+- 轮询期间单次非 2xx（5xx 抖动）**不中断**，记 warn 后继续；连续超时才判失败
 
 ### Modifier（模型路由）
 
@@ -35,11 +37,27 @@
 |---|---|---|
 | `MinimaxH3ImageEdit` | 文生图 / 参考图生图 | `prompt`、`ref_images[]`、`width/height`（纯文生图） |
 | `VideoMinimaxH3I2v` | 首帧图生视频 / 纯文生视频 | `prompt`、`first_frame`、`last_frame`（均可选） |
-| `VideoMinimaxH3R2v` | 多模态参考 + 音频驱动 | `ref_images[]`(≤9)、`ref_audios[]`(≤3)、无 first_frame 字段 |
+| `VideoMinimaxH3R2v` | 多模态参考 + 音频驱动 | `ref_images[]`(≤9)、`ref_videos[]`(≤3)、`ref_audios[]`(≤3)、无 first_frame 字段 |
+
+**提交任务体（`POST /generate`）**：
+
+```json
+{
+  "input": {
+    "request_id": "hai-<时间戳36进制>-<随机>",
+    "modifier": "VideoMinimaxH3I2v | VideoMinimaxH3R2v | MinimaxH3ImageEdit",
+    "modifications": { },
+    "return_outputs_as_base64": false
+  }
+}
+```
+
+- `request_id` 由客户端生成，后续用它轮询；同一 id 重复提交会命中网关已有任务
+- `return_outputs_as_base64: false` 固定传 false，产物走 `download_url` 下载（走 base64 会撑爆响应）
 
 **I2V/R2V 自动路由规则**（`buildHaiVideoRequest`）：
 
-- 有参考图 **或** 有音色音频 → 强制 R2V（I2V 不支持 `ref_audios`）
+- 有参考图 **或** 参考视频 **或** 参考音频（任一存在）→ 强制 R2V（I2V 不支持 `ref_videos` / `ref_audios`）
 - 仅首帧 / 纯文生视频 → I2V（首帧精确控制）
 - 环境变量 `HAI_VIDEO_MODIFIER=VideoMinimaxH3R2v|VideoMinimaxH3I2v` 可强制覆盖
 
@@ -52,6 +70,24 @@
 3. 产物下载后可用 ffmpeg 按 `HAI_IMAGE_CROP_WATERMARK_PX` 裁底部水印（默认不裁，裁失败保留原图）
 
 默认参数：`HAI_IMAGE_MEGAPIXELS=4`（≈4K 画布）、`HAI_IMAGE_STEPS=6`、轮询 6s、超时 600s。
+
+完整 `modifications`：
+
+```json
+{
+  "prompt": "<可选一致性前缀> + 用户提示词",
+  "megapixels": 4,
+  "steps": 6,
+  "enable_pe": false,
+  "ref_images": ["ig_123_0.png"]
+}
+```
+
+- 有参考图：**不传 width/height**，画布跟随参考图（`ref_images` 与 `width/height` 二选一）
+- 纯文生图：传 `width`/`height`（32 倍数）
+- `enable_pe: false`：关闭提示词增强，保持用户原文（分镜图需要精确构图）
+
+产物处理：`download_url` 下载 → （可选）裁底部水印 → 以 `data:image/png;base64,...` 返回给 `imageService` 落盘，**不直接对外暴露网关地址**。
 
 ## 3. 生视频（I2V / R2V）
 
@@ -67,18 +103,66 @@
 
 ### I2V（首帧链路）
 
-- `first_frame` / `last_frame`：单 filename 字符串，均可省略（省略即纯文生视频）
+- `first_frame` / `last_frame`：单 filename 字符串，均可省略（省略即纯文生视频）；传空串合法，表示不用该帧
 - prompt 纯文本，无特殊格式要求
+
+完整 `modifications`（I2V）：
+
+```json
+{
+  "prompt": "用户提示词",
+  "duration_seconds": 5,
+  "aspect_ratio": "LANDSCAPE_16_9",
+  "megapixels": 1,
+  "enable_lightning_lora": true,
+  "watermark": false,
+  "first_frame": "ig_1_0.png",
+  "last_frame": "ig_1_1.png"
+}
+```
 
 ### R2V（多模态参考 + 音频驱动）
 
-- `ref_images[]`：最多 9 张，超出截断；首帧如存在会**并入 `ref_images[0]`**（即 `<Picture 1>`），角色/场景参考从 `<Picture 2>` 起
+- `ref_images[]`：最多 9 张，超出截断；首帧如存在会**并入 `ref_images[0]`**（即 `<Picture 1>`），角色/场景参考从 `<Picture 2>` 起；尾帧同样并入（`<Picture 2>`），参考图顺延
+- `ref_videos[]`：最多 3 段，走 `/upload/file` 上传（mp4/mov），用于参考**运镜方式、节奏与画面风格**
 - `ref_audios[]`：最多 3 条，走 `/upload/file` 上传（支持 mp3/wav/m4a/aac/ogg/flac）
-- prompt 约定（自动注入前缀）：
-  - `<Picture 1>` 为首帧画面，整段视频从该帧开始运动、保持一致性
-  - `<Picture N>`（N≥2）只用于人物长相服饰、道具外观与环境色调，**不复制参考图版式**
-  - `<Audio 1>` 为说话角色音色：**模型直接生成口型同步语音**，台词写在 prompt 的「」内；口型与语音严格同步
-- 全能分镜模式的参考图顺序：场景 → 角色（多张）→ 道具，**不含经典分镜主图**；prompt 用 `@图片1/@图片2` 编号引用（后端会映射为 `<Picture N>`）
+- **R2V 没有独立的 `last_frame` 字段**：尾帧作为关键帧参考图传入，并在 prompt 里加一行锁定结尾画面
+
+**素材编号规则**（三类各自从 1 开始，与 prompt 里的标签严格对应）：
+
+| 顺序 | 标签 | 说明行（自动注入） |
+|---|---|---|
+| 首帧 | `<Picture 1>` | 整段视频必须从该帧开始运动，保持人物/服饰/光线一致 |
+| 尾帧 | `<Picture 2>` | 整段视频必须在结束时收敛到该帧的画面状态、构图与光线 |
+| 参考图 | `<Picture 3..N>` | 只用于人物长相服饰、道具外观与环境色调，不复制版式 |
+| 参考视频 | `<Video 1..3>` | 借鉴运镜方式、节奏与画面风格，不照抄具体内容 |
+| 参考音频 | `<Audio 1..3>` | 画面中角色以该音色开口说出台词（「」内），口型语音严格同步 |
+
+**标签归一**（提交前自动做，前端可继续用 Seedance 风格）：
+
+```
+@图片N → <Picture N>
+@视频N → <Video N>
+@音频N → <Audio N>
+```
+
+- 有用户填写的「素材用途」（`referenceMeta`）时，按条生成精确指代行（`<Picture 3>：男主正面`）；没填则用通用说明行
+- 全能分镜模式的参考图顺序：场景 → 角色（多张）→ 道具，**不含经典分镜主图**
+
+完整 `modifications`（R2V）：
+
+```json
+{
+  "prompt": "<自动注入的素材说明行> <用户提示词>",
+  "ref_images": ["first.png", "last.png", "scene.png", "char.png"],
+  "ref_videos": ["motion.mp4"],
+  "ref_audios": ["voice.mp3"],
+  "duration_seconds": 5,
+  "aspect_ratio": "LANDSCAPE_16_9",
+  "megapixels": 1,
+  "enable_lightning_lora": true
+}
+```
 
 ### 角色音色（口型同步）注入链路
 
@@ -147,3 +231,18 @@
 5. 上传响应缺 `filename`、任务 completed 但 output 为空 → 按错误处理并原样报响应片段
 6. 加速档（lightning LoRA）默认开，运动节奏偏快；要自然节奏设 `HAI_LIGHTNING_LORA=0` 重启后端
 7. R2V 有音色时视频自带人声，合并阶段不要叠加 TTS 配音
+8. `generated` 不是终态，见到就停会拿到空产物
+9. I2V 只认 `first_frame`/`last_frame`；一旦传了 `ref_videos` 或 `ref_audios`，必须走 R2V，否则参数被静默忽略
+10. 图片带 `ref_images` 时不要再传 `width/height`（二选一），同时传可能被网关截断画布
+11. `download_url` 是相对路径，拼的是 `scheme://host:port`（**不带** `/hai/api/v1`），拼错会 404
+
+## 8. 代码位置索引
+
+| 关注点 | 位置 |
+|---|---|
+| 网关协议全量实现（上传/提交/轮询/下载/裁水印） | `backend-node/src/utils/haiGateway.js` |
+| 生图调用链（参考图上传、宽高兜底重试、data URL 返回） | `backend-node/src/services/imageClient.js` → `callHaiImageApi()` |
+| 生视频调用链（素材编排、I2V/R2V 路由、产物落盘） | `backend-node/src/services/videoClient.js` → `callHaiVideoApi()` |
+| 视频轮询响应解析 | `videoClient.js` 内 `protocol === 'hai'` 分支 + `haiGateway.extractHaiPollVideoUrl` |
+| 默认厂商配置播种（base/key/模型） | `backend-node/src/db/seed.js` |
+| 连通性测试 | `backend-node/src/services/aiConfigService.js` → `GET {base}/result/test-connectivity` |

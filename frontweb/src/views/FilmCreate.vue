@@ -5,7 +5,6 @@
       <div class="header-inner">
         <h1 class="logo" @click="goList">
           <span class="logo-main">AI创作平台</span>
-          <span class="logo-sub">LocalMiniDrama</span>
         </h1>
         <span class="breadcrumb-sep">›</span>
         <span class="page-title">{{ dramaId ? (store.drama?.title || '项目') : '新建故事' }}</span>

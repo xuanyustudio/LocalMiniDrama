@@ -3,7 +3,6 @@
     <aside class="sidebar">
       <div class="side-brand">
         <span class="side-brand-main">AI创作平台</span>
-        <span class="side-brand-sub">LocalMiniDrama</span>
       </div>
       <nav class="side-nav">
         <button
