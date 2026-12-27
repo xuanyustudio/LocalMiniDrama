@@ -183,7 +183,7 @@ API Key：your-api-key
 模型：your-model-name
 ```
 
-常见兼容服务商：DeepSeek、硅基流动（SiliconFlow）、Groq、OpenRouter 等。
+常见兼容服务商：DeepSeek、星渡（Xindu，`https://xindu.xyz/v1`）、硅基流动（SiliconFlow）、Groq、OpenRouter 等。
 
 ---
 

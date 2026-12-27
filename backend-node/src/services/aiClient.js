@@ -4,6 +4,12 @@ const { applyDeepSeekChatOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
 const { flattenModelIds, pickModelId, remapArkModelId } = require('./modelId');
 const { applyWorkbenchChatOptions } = require('./workbenchOhmybb');
+const {
+  buildOpenAiChatUrl,
+  createOpenAiSseParser,
+  extractOpenAiErrorEnvelope,
+  normalizeBearerApiKey,
+} = require('./openaiCompat');
 const https = require('https');
 const http = require('http');
 
@@ -35,12 +41,17 @@ function postJSONNonStream(url, headers, body, timeoutMs = 120000) {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
+        clearTimeout(timer);
         const raw = Buffer.concat(chunks).toString('utf-8');
         if (res.statusCode < 200 || res.statusCode >= 300) {
           return reject(new Error(`HTTP ${res.statusCode}: ${raw.slice(0, 500)}`));
         }
         try {
           const json = JSON.parse(raw);
+          const errMsg = extractOpenAiErrorEnvelope(json);
+          if (errMsg) {
+            return reject(new Error(`HTTP ${res.statusCode} upstream error: ${errMsg}`));
+          }
           // 兼容标准 OpenAI 格式与推理模型
           const content = json.choices?.[0]?.message?.content
             || json.choices?.[0]?.message?.reasoning_content
@@ -50,7 +61,10 @@ function postJSONNonStream(url, headers, body, timeoutMs = 120000) {
           resolve({ status: res.statusCode, body: null, raw });
         }
       });
-      res.on('error', reject);
+      res.on('error', (e) => {
+        clearTimeout(timer);
+        reject(e);
+      });
     });
 
     const timer = setTimeout(() => { req.destroy(); reject(new Error(`Vision request timeout after ${timeoutMs}ms`)); }, timeoutMs);
@@ -163,57 +177,39 @@ function postJSONStream(url, headers, body, silenceTimeoutMs = 60000, onProgress
         return;
       }
 
-      let accumulated = '';
-      let sseBuffer = '';
-      let rawBody = '';
-      let firstToken = true;
+      const parser = createOpenAiSseParser(onProgress);
+      let settled = false;
+      const failOnce = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(silenceTimer);
+        req.destroy();
+        reject(err);
+      };
       resetSilenceTimer();
 
       res.on('data', (chunk) => {
+        if (settled) return;
         resetSilenceTimer();
-        const text = chunk.toString('utf-8');
-        rawBody += text;
-        sseBuffer += text;
-        // 按行解析 SSE
-        const lines = sseBuffer.split('\n');
-        sseBuffer = lines.pop(); // 保留不完整的最后一行
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const data = trimmed.slice(5).trim();
-          if (data === '[DONE]') continue;
-          try {
-            const evt = JSON.parse(data);
-            const delta = evt.choices?.[0]?.delta?.content;
-            if (delta) {
-              if (firstToken) {
-                firstToken = false;
-                if (onProgress) onProgress(0, 'first_token', '');
-              }
-              accumulated += delta;
-              if (onProgress) onProgress(accumulated.length, null, accumulated);
-            }
-          } catch (_) { /* 忽略无法解析的行 */ }
+        try {
+          parser.push(chunk);
+        } catch (err) {
+          failOnce(err);
         }
       });
 
       res.on('end', () => {
+        if (settled) return;
         clearTimeout(silenceTimer);
-        if (!accumulated && rawBody) {
-          try {
-            const json = JSON.parse(rawBody);
-            const content = json.choices?.[0]?.message?.content
-              || json.choices?.[0]?.message?.reasoning_content
-              || '';
-            if (typeof content === 'string' && content) {
-              accumulated = content;
-              if (onProgress) onProgress(accumulated.length, 'first_token', accumulated);
-            }
-          } catch (_) { /* 非 JSON 完整响应时保持原样 */ }
+        try {
+          const accumulated = parser.finish();
+          settled = true;
+          resolve({ status: statusCode, body: accumulated });
+        } catch (err) {
+          failOnce(err);
         }
-        resolve({ status: statusCode, body: accumulated });
       });
-      res.on('error', (e) => { clearTimeout(silenceTimer); reject(e); });
+      res.on('error', (e) => failOnce(e));
     });
 
     req.on('error', (e) => { clearTimeout(silenceTimer); reject(e); });
@@ -243,10 +239,7 @@ function getConfigForModel(db, serviceType, modelName) {
 }
 
 function buildChatUrl(config) {
-  const base = (config.base_url || '').replace(/\/$/, '');
-  let ep = config.endpoint || '/chat/completions';
-  if (!ep.startsWith('/')) ep = '/' + ep;
-  return base + ep;
+  return buildOpenAiChatUrl(config?.base_url, config?.endpoint);
 }
 
 function isOfficialArkConfig(config) {
@@ -484,7 +477,7 @@ async function generateText(db, log, serviceType, userPrompt, systemPrompt, opti
     if (streamCallback && accumulated) streamCallback(accumulated);
   };
   const textHeaders = {
-    Authorization: 'Bearer ' + (config.api_key || ''),
+    Authorization: 'Bearer ' + normalizeBearerApiKey(config.api_key),
     ...getOpenRouterAttributionHeaders(config),
   };
   const send = (b) =>
@@ -601,7 +594,7 @@ async function streamGenerateText(db, log, serviceType, userPrompt, systemPrompt
     if (onDelta && delta) onDelta(delta);
   };
   const streamHeaders = {
-    Authorization: 'Bearer ' + (config.api_key || ''),
+    Authorization: 'Bearer ' + normalizeBearerApiKey(config.api_key),
     ...getOpenRouterAttributionHeaders(config),
   };
   const send = (b) =>
@@ -752,7 +745,7 @@ async function generateTextWithVision(db, log, serviceType, userPrompt, systemPr
   try {
     // 使用非流式请求：视觉分析响应短，且流式对推理模型（o1/o3/o4）和部分代理兼容性差
     const visionHeaders = {
-      Authorization: 'Bearer ' + (config.api_key || ''),
+      Authorization: 'Bearer ' + normalizeBearerApiKey(config.api_key),
       ...getOpenRouterAttributionHeaders(config),
     };
     res = await postJSONNonStream(url, visionHeaders, requestBody, 120000);
@@ -871,6 +864,9 @@ module.exports = {
   EXTRACT_PROMPTS,
   isRefusalResponse,
   postJSONWithTimeout,
+  postJSONStream,
+  postJSONNonStream,
+  buildChatUrl,
   isMaxTokensParamError,
   parseMaxTokensLimitFromError,
   resolveArkTextModel,

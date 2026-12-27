@@ -13,6 +13,16 @@ const { applyDeepSeekConnectivityOptions } = require('./deepseekConfig');
 const { getOpenRouterAttributionHeaders, isOpenRouterConfig } = require('./openrouterHeaders');
 const { isWanyouConfig, catalogUrlFromBase, filterWanyouCatalogModels } = require('./wanyouConfig');
 const { isImagineArtConfig, isImagineArtUrl } = require('./imagineartConfig');
+const {
+  XINDU_TEXT_MODELS,
+  isXinduConfig,
+  normalizeBearerApiKey,
+  normalizeOpenAiBaseUrl,
+  buildOpenAiChatUrl,
+  extractOpenAiErrorEnvelope,
+  fetchWithSafeRedirects,
+  parseOpenAiModelsPayload,
+} = require('./openaiCompat');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -149,6 +159,8 @@ function createConfig(db, log, req) {
         endpoint = '/videos';
         queryEndpoint = '/videos/{taskId}';
       }
+    } else if (p === 'xindu') {
+      if (st === 'text') endpoint = '/chat/completions';
     }
   }
   const defaultModel = storedDefaultModel(req.base_url, req.default_model);
@@ -542,11 +554,10 @@ async function testConnection(opts) {
   }
 
   // --- OpenAI / 默认：chat completions ---
-  endpoint = endpoint || '/chat/completions';
-  const path = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
-  const url = base + path;
+  const url = buildOpenAiChatUrl(base, endpoint);
+  const fallbackModel = isXinduConfig(opts) ? XINDU_TEXT_MODELS[0] : 'gpt-3.5-turbo';
   let body = {
-    model: model || 'gpt-3.5-turbo',
+    model: model || fallbackModel,
     messages: [{ role: 'user', content: 'Hello' }],
     max_tokens: 5,
   };
@@ -562,7 +573,7 @@ async function testConnection(opts) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + (opts.api_key || ''),
+      Authorization: 'Bearer ' + normalizeBearerApiKey(opts.api_key),
     },
     body: JSON.stringify(body),
   });
@@ -578,6 +589,10 @@ async function testConnection(opts) {
     throw new Error(errMsg);
   }
   const data = await res.json().catch(() => ({}));
+  const softErr = extractOpenAiErrorEnvelope(data);
+  if (softErr) {
+    throw new Error(softErr);
+  }
   if (data.choices == null && data.error != null) {
     throw new Error(data.error.message || data.error || '接口返回错误');
   }
@@ -748,16 +763,17 @@ async function fetchRemoteModels(opts = {}) {
   if (!base) {
     throw new Error('请先填写 Base URL');
   }
-  const cleanBase = base.replace(/\/(chat\/completions|images\/generations|images\/edits|images|videos|audio\/speech)$/, '');
+  const cleanBase = normalizeOpenAiBaseUrl(base).replace(/\/(images\/generations|images\/edits|images|videos|audio\/speech)$/, '');
   const modelsUrl = cleanBase.endsWith('/models') ? cleanBase : `${cleanBase}/models`;
   const headers = { Accept: 'application/json' };
-  if (opts.api_key) {
-    headers.Authorization = 'Bearer ' + String(opts.api_key).trim();
+  const cleanKey = normalizeBearerApiKey(opts.api_key);
+  if (cleanKey) {
+    headers.Authorization = 'Bearer ' + cleanKey;
   }
   if (isOpenRouterConfig(opts)) {
     Object.assign(headers, getOpenRouterAttributionHeaders(opts));
   }
-  const res = await fetch(modelsUrl, { method: 'GET', headers });
+  const res = await fetchWithSafeRedirects(modelsUrl, { method: 'GET', headers });
   if (res.status === 401 || res.status === 403) {
     const text = await res.text().catch(() => '');
     let errMsg = `API Key 无效或无权访问模型列表 (${res.status})`;
@@ -769,16 +785,7 @@ async function fetchRemoteModels(opts = {}) {
     throw new Error(`拉取模型列表失败 (${res.status}): ${text.slice(0, 200)}`);
   }
   const body = await res.json();
-  const rawList = Array.isArray(body?.data) ? body.data : (Array.isArray(body?.models) ? body.models : []);
-  const seen = new Set();
-  const models = [];
-  for (const item of rawList) {
-    const id = typeof item === 'string' ? item.trim() : String(item?.id || item?.name || '').trim();
-    if (id && !seen.has(id)) {
-      seen.add(id);
-      models.push(id);
-    }
-  }
+  const models = parseOpenAiModelsPayload(body);
   return { source: 'openai_models', models };
 }
 

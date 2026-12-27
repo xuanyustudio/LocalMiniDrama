@@ -1,0 +1,26 @@
+[
+  {
+    "service_type": "text",
+    "provider": "xindu",
+    "api_protocol": "openai",
+    "name": "星渡 Xindu 文本对话 (DeepSeek / GPT / Claude / Gemini)",
+    "base_url": "https://xindu.xyz/v1",
+    "api_key": "",
+    "model": [
+      "deepseek-v3.2",
+      "gpt-5.4",
+      "gpt-5.4-mini",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "gemini-2.5-pro",
+      "gemini-2.5-flash"
+    ],
+    "default_model": "deepseek-v3.2",
+    "endpoint": "/chat/completions",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

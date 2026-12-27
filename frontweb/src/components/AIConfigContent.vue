@@ -229,6 +229,10 @@
               :placeholder="form.provider === 'jimeng_ai_api' ? '即梦 Session，多个用英文逗号分隔' : '输入你的 API 密钥'"
               show-password
             />
+            <p v-if="currentProviderApiKeyUrl && form.service_type !== 'jimeng2_character_auth'" class="field-tip api-key-get-row">
+              <img v-if="currentProviderIcon" :src="currentProviderIcon" alt="" class="provider-inline-icon" />
+              <a :href="currentProviderApiKeyUrl" target="_blank" rel="noopener noreferrer" class="api-key-get-link">获取 API Key ↗</a>
+            </p>
           </el-form-item>
           <el-form-item>
             <template #label><span class="form-label-tip">默认模型</span></template>
@@ -316,7 +320,12 @@
               :label="p.name"
               :value="p.id"
               :class="p.id === '__custom__' ? 'provider-custom-option' : ''"
-            />
+            >
+              <span class="provider-option-row">
+                <img v-if="p.icon" :src="p.icon" alt="" class="provider-option-icon" />
+                <span>{{ p.name }}</span>
+              </span>
+            </el-option>
           </el-select>
         </el-form-item>
         <el-form-item v-if="form.service_type === 'video'">
@@ -623,6 +632,10 @@ input_reference = (图片文件，可选)</pre>
             :placeholder="form.service_type === 'jimeng2_character_auth' ? 'Bearer Token' : (form.provider === 'jimeng_ai_api' ? '即梦 Session，多个用英文逗号分隔' : 'API 密钥')"
             show-password
           />
+          <p v-if="currentProviderApiKeyUrl && form.service_type !== 'jimeng2_character_auth'" class="field-tip api-key-get-row">
+            <img v-if="currentProviderIcon" :src="currentProviderIcon" alt="" class="provider-inline-icon" />
+            <a :href="currentProviderApiKeyUrl" target="_blank" rel="noopener noreferrer" class="api-key-get-link">获取 API Key ↗</a>
+          </p>
         </el-form-item>
         <el-form-item v-if="form.service_type === 'jimeng2_character_auth'">
           <template #label><span class="form-label-tip">素材列表</span></template>
@@ -1227,6 +1240,15 @@ import { generationSettingsAPI } from '@/api/prompts'
 import PromptEditor from '@/components/PromptEditor.vue'
 import SceneModelMap from '@/components/SceneModelMap.vue'
 import Sd2AssetManagement from '@/components/Sd2AssetManagement.vue'
+import xinduLogo from '@/assets/providers/xindu.svg'
+import {
+  XINDU_PROVIDER_ID,
+  XINDU_PROVIDER_NAME,
+  XINDU_BASE_URL,
+  XINDU_TEXT_MODELS,
+  getProviderApiKeyUrl,
+  isXinduHostUrl,
+} from '@/utils/providerCatalog'
 
 const activeTab = ref('configs')
 const importFileRef = ref(null)
@@ -1466,7 +1488,8 @@ const providerConfigs = {
     { id: 'qwen', name: '通义千问', models: ['qwen-plus', 'qwen3.6-plus', 'qwen-flash'] },
     { id: 'agnes', name: 'Agnes AI', models: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-2.5-pro', 'agnes-2.0-flash'] },
     { id: 'openrouter', name: 'OpenRouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'deepseek/deepseek-chat', 'google/gemini-2.5-flash'] },
-    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] }
+    { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] },
+    { id: XINDU_PROVIDER_ID, name: XINDU_PROVIDER_NAME, icon: xinduLogo, models: XINDU_TEXT_MODELS }
   ],
   image: [
     { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2'] },
@@ -1573,6 +1596,7 @@ const providerProtocolMap = {
   pixelrouter: 'pixelrouter',
   openrouter: 'openrouter',
   wanyou: 'wanyou',
+  xindu: 'openai',
   imagineart: 'imagineart',
   jimeng_ai_api: 'jimeng_ai_api',
   jimeng_material_api: '',
@@ -1608,6 +1632,7 @@ function getBaseUrlForProvider(provider, serviceType) {
   if (p === 'pixelrouter') return 'https://pixelrouter.ai/v1'
   if (p === 'openrouter') return 'https://openrouter.ai/api/v1'
   if (p === 'wanyou') return 'https://lxmone.xyz/v1'
+  if (p === 'xindu') return XINDU_BASE_URL
   if (p === 'imagineart') return 'https://api.imagine.art/v1'
   return 'https://api.chatfire.site/v1'
 }
@@ -1649,6 +1674,16 @@ const isDeepSeekOfficialForm = computed(() => (
   form.value.service_type === 'text'
   && isDeepSeekOfficial(form.value.provider, form.value.base_url)
 ))
+
+const currentProviderApiKeyUrl = computed(() => (
+  getProviderApiKeyUrl(form.value.provider, form.value.base_url)
+))
+
+const currentProviderIcon = computed(() => {
+  const p = String(form.value.provider || '').trim().toLowerCase()
+  if (p === XINDU_PROVIDER_ID || isXinduHostUrl(form.value.base_url)) return xinduLogo
+  return ''
+})
 
 /** 当前服务类型下的预设厂商列表（编辑时若当前 provider 不在列表则补一项；末尾始终附一项自定义入口） */
 const availableProviderOptions = computed(() => {
@@ -3001,5 +3036,30 @@ code {
 .gs-tip-note {
   color: #909399;
   font-size: 12px;
+}
+.provider-option-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.provider-option-icon,
+.provider-inline-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+.api-key-get-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.api-key-get-link {
+  color: #409eff;
+  text-decoration: none;
+  font-weight: 500;
+}
+.api-key-get-link:hover {
+  text-decoration: underline;
 }
 </style>
