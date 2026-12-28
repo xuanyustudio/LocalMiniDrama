@@ -55,6 +55,8 @@ export function canUseUniversalOmniVideoApi(cfg) {
   }
   // 低价 Seedance2（ohmybb）：厂商预设全部支持全能多图（2.5 最多 30 张，其余最多 9 张）
   if (provider === 'cheap_seedance2' || /^wb-seedance-2/.test(model) || /^yk-seedance/.test(model) || /^mb-minimax[-_]?h3/.test(model) || model === 'doubao-seedance-2-0-mini-480p' || model === 'seedance2.5-full-480p' || model === 'mb-seedance2.5-480p') return true
+  // ModelHub：Seedance 2.x 与 happywan 系列支持 omni_reference 多图参考，kling-4.5-preview 仅支持 first_last_frames
+  if ((proto === 'modelhub' || provider === 'modelhub') && model !== 'kling-4.5-preview') return true
   // Seedance 2.x 家族（含 doubao-seedance-2.5-260628 等新版本）本身支持多图参考，
   // 配置常走标准「火山引擎」协议，不能再误判为不支持而降级（issue #49）
   if (isSeedance2VideoModel(model)) return true

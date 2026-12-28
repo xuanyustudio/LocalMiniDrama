@@ -47,6 +47,7 @@ function inferVideoProtocol(provider) {
   if (p === 'minimax_h3') return 'minimax_h3';
   if (p === 'pixelrouter') return 'pixelrouter';
   if (p === 'loopling') return 'loopling';
+  if (p === 'modelhub') return 'modelhub';
   if (p === 'openrouter') return 'openrouter';
   if (p === 'imagineart') return 'imagineart';
   if (p === 'wanyou') return 'wanyou';
@@ -210,6 +211,7 @@ function resolveVideoProtocol(config, modelHint) {
     if (isOpenRouterConfig(config)) protocol = 'openrouter';
     else if (isImagineArtConfig(config)) protocol = 'imagineart';
     else if (isWanyouConfig(config)) protocol = 'wanyou';
+    else if (require('./modelhub').isModelHub(config)) protocol = 'modelhub';
     else if (/api\.x\.ai(\/|$)/.test(baseLower)) protocol = 'xai';
     else if (/grok-imagine|grok.*video/.test(modelLower)) protocol = 'xai';
     else if (provider === 'agnes' || /agnes-video|apihub\.agnes-ai\.com/i.test(baseLower)) protocol = 'agnes';
@@ -4771,6 +4773,11 @@ async function callVideoApi(db, log, opts) {
       resolveVolcClassicImage(raw, files_base_url, storage_local_path, log, video_gen_id, 'loopling'));
   }
 
+  if (protocol === 'modelhub') {
+    return require('./modelhub').generate(config, log, model, prompt, opts, (raw) =>
+      resolveVolcClassicImage(raw, files_base_url, storage_local_path, log, video_gen_id, 'modelhub'));
+  }
+
   // OpenRouter protocol (api_protocol = 'openrouter')
   if (protocol === 'openrouter') {
     return callOpenRouterVideoApi(config, log, {
@@ -5035,6 +5042,9 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
   }
   if (protocol === 'loopling') {
     return require('./loopling').poll(db, log, config, videoGenId, taskId, maxAttempts, intervalMs);
+  }
+  if (protocol === 'modelhub') {
+    return require('./modelhub').poll(db, log, config, videoGenId, taskId, maxAttempts, intervalMs);
   }
   const isDashScope = protocol === 'dashscope';
   const isGemini = protocol === 'gemini';

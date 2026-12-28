@@ -17,6 +17,7 @@
   - [可用模型](#可用模型-1)
   - [配置示例](#配置示例-1)
 - [loopling（视频）](#loopling视频)
+- [ModelHub（视频）](#modelhub视频)
 - [本地部署模型（Ollama 等）](#本地部署模型ollama-等)
 - [其他 OpenAI 兼容接口](#其他-openai-兼容接口)
 - [一键配置功能](#一键配置功能)
@@ -174,6 +175,24 @@ API Key：你的 loopling API Key
 - 本地图片会先上传到 loopling，再用于生成。
 - 断线或重启后会接着查同一个任务。若提示结果未确认，请点「继续查询」，不要重新生成，以免重复计费。
 - 请求会带上 `"metadata": {"client": "LocalMiniDrama"}`，仅标明来自本项目，不含用户信息。
+
+---
+
+## ModelHub（视频）
+
+独立第三方多模态视频接口网关，支持 Seedance 2.6 / 2.5 / 2.0、HappyWan、Kling 4.5 Preview 等统一视频路由。先前往 [ModelHub 快速开始](https://modelhub.cc/quick-start?utm_source=localminidrama&utm_medium=oss_plugin)（[English](https://modelhub.cc/en/quick-start?utm_source=localminidrama&utm_medium=oss_plugin)）获取 API Key，再新增视频配置或导入 `各大平台中转站配置/ModelHub.json`：
+
+```
+服务商：ModelHub
+Base URL：https://modelhub.cc
+API Key：你的 ModelHub API Key
+模型：seedance-2.6-flash（「拉取在线模型」免 Key 读取实时目录）
+```
+
+- **免 Key 目录与计费发现**：点击「拉取在线模型」直接读取公开接口 `GET https://modelhub.cc/v1/models`；实时定价可通过 `GET https://modelhub.cc/api/pricing` 查询。
+- **测试连接**：调用 `GET /openai/v1/models` 校验 API Key，不产生生成费用。
+- **模式与素材**：支持文生视频、首帧 / 首尾帧（`first_last_frames`）与多图全能参考（`omni_reference`，自动将 `@图片N` 映射为 `@image_file_N`）；本地图片自动通过 `multipart/form-data` 上传，公网图片直传 URL。
+- **时长与退款**：时长按所选模型的在线可用范围自动收束；任务失败或审核拦截由平台终态自动退还预占积分。
 
 ---
 

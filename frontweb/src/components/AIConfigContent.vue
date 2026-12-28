@@ -377,6 +377,7 @@
             <el-option label="万有引力 API / lxmone.xyz（Seedance 2.5 / 2.0 / Wan 3.0 / MiniMax H3 / GPT-Image-2）" value="wanyou" />
             <el-option label="ImagineArt（ImagineArt 2.0 图片 / Seedance 2.0 视频，异步轮询）" value="imagineart" />
             <el-option v-if="form.service_type === 'video'" label="loopling（视频）" value="loopling" />
+            <el-option v-if="form.service_type === 'video'" label="ModelHub（Seedance 2.6 / 2.5 / 2.0 统一视频接口）" value="modelhub" />
             <el-option label="火山引擎（豆包 Seedream / Seedance）" value="volcengine" />
             <el-option label="火山即梦 Seedance 全能（方舟多图参考，Seedance 2.0 等）" value="volcengine_omni" />
             <el-option label="通义万象 DashScope" value="dashscope" />
@@ -1247,6 +1248,10 @@ import {
   XINDU_PROVIDER_NAME,
   XINDU_BASE_URL,
   XINDU_TEXT_MODELS,
+  MODELHUB_PROVIDER_ID,
+  MODELHUB_PROVIDER_NAME,
+  MODELHUB_BASE_URL,
+  MODELHUB_VIDEO_MODELS,
   getProviderApiKeyUrl,
   isXinduHostUrl,
 } from '@/utils/providerCatalog'
@@ -1559,6 +1564,7 @@ const providerConfigs = {
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['seedance2.5-720s', 'seedance2.5-480s', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'sd2.0-720p', 'wan3.0-video', 'minimax-h3-8s', 'minimax-h3-15s', 'minimax-h3-30s'] },
     { id: 'imagineart', name: 'ImagineArt', models: ['seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini'] },
     { id: 'loopling', name: 'loopling', models: ['seedance-2.6-flash', 'seedance-2.6', 'seedance-2.5-flash', 'seedance-2.5', 'seedance-2.0-mini', 'seedance-2.0-fast', 'seedance-2.0', 'happywan', 'pixverse-v7', 'kling-4.5', 'kling-4.0', 'omni-1.2-flash'] },
+    { id: MODELHUB_PROVIDER_ID, name: MODELHUB_PROVIDER_NAME, models: MODELHUB_VIDEO_MODELS },
   ],
   tts: [
     { id: 'minimax', name: 'MiniMax T2A', models: ['speech-02-hd', 'speech-02-turbo'] },
@@ -1601,6 +1607,7 @@ const providerProtocolMap = {
   xindu: 'openai',
   imagineart: 'imagineart',
   loopling: 'loopling',
+  modelhub: 'modelhub',
   jimeng_ai_api: 'jimeng_ai_api',
   jimeng_material_api: '',
 }
@@ -1638,6 +1645,7 @@ function getBaseUrlForProvider(provider, serviceType) {
   if (p === 'xindu') return XINDU_BASE_URL
   if (p === 'imagineart') return 'https://api.imagine.art/v1'
   if (p === 'loopling') return 'https://loopling.ai/v1'
+  if (p === 'modelhub') return MODELHUB_BASE_URL
   return 'https://api.chatfire.site/v1'
 }
 
@@ -1800,6 +1808,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = '/video/generate'
     } else if (proto === 'loopling' || p === 'loopling') {
       submitPath = '/video/generations'
+    } else if (proto === 'modelhub' || p === 'modelhub') {
+      submitPath = base.endsWith('/v1') ? '/videos/generations' : '/v1/videos/generations'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       submitPath = '/v2/video_generation'
     } else if (proto === 'xai') {
@@ -1852,6 +1862,8 @@ const endpointPreviewInfo = computed(() => {
       queryPath = '/generations/{taskId}/status'
     } else if (proto === 'loopling' || p === 'loopling') {
       queryPath = '/video/generations/{taskId}'
+    } else if (proto === 'modelhub' || p === 'modelhub') {
+      queryPath = base.endsWith('/v1') ? '/videos/tasks/{taskId}' : '/v1/videos/tasks/{taskId}'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       queryPath = '/v2/query/video_generation/{taskId}'
     } else if (proto === 'xai') {

@@ -1,0 +1,29 @@
+[
+  {
+    "service_type": "video",
+    "provider": "modelhub",
+    "api_protocol": "modelhub",
+    "name": "ModelHub 视频生成",
+    "base_url": "https://modelhub.cc",
+    "api_key": "",
+    "model": [
+      "seedance-2.6-flash",
+      "seedance-2.6",
+      "seedance-2.5-flash",
+      "seedance-2.5",
+      "seedance-2.0-mini",
+      "seedance-2.0-fast",
+      "seedance-2.0",
+      "happywan",
+      "happywan-prime",
+      "kling-4.5-preview"
+    ],
+    "default_model": "seedance-2.6-flash",
+    "endpoint": "/v1/videos/generations",
+    "query_endpoint": "/v1/videos/tasks/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

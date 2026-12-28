@@ -96,6 +96,7 @@ const { randomUUID } = require('crypto');
 const videoClient = require('./videoClient');
 const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
 const { isLoopling } = require('./loopling');
+const { isModelHub } = require('./modelhub');
 const taskService = require('./taskService');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const storageLayout = require('./storageLayout');
@@ -655,8 +656,8 @@ async function processVideoGeneration(db, log, videoGenId) {
     const dashscopeFrames = explicitProtocol
       ? explicitProtocol === 'dashscope'
       : String(config.provider || '').trim().toLowerCase() === 'dashscope';
-    // loopling 自己在首尾帧与参考图之间二选一，两者都要交给它
-    const keepFrames = dashscopeFrames || isLoopling(config);
+    // loopling / ModelHub 自己在首尾帧与参考图之间二选一，两者都要交给它
+    const keepFrames = dashscopeFrames || isLoopling(config) || isModelHub(config);
     if (row.task_id && hasOmniRefs) {
       taskService.updateTaskStatus(
         db,
