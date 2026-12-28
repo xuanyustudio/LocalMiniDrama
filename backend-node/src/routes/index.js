@@ -275,6 +275,7 @@ function setupRouter(cfg, db, log) {
 
   // ---------- storyboards ----------
   r.get('/storyboards/episode/:episode_id/generate', storyboards.episodeStoryboardsGenerate);
+  r.post('/episodes/:episode_id/storyboards/append', storyboards.append);
   r.post('/storyboards', storyboards.create);
   r.post('/storyboards/:id/insert-before', storyboards.insertBefore);
   r.get('/storyboards/:id', storyboards.getOne);

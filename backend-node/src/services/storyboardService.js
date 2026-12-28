@@ -84,6 +84,50 @@ function createStoryboard(db, log, req) {
   return getStoryboardById(db, info.lastInsertRowid);
 }
 
+// 以预览时的末镜号做并发检查。检查和插入共用写事务，防止重复提交或部分写入。
+function appendStoryboards(db, episodeId, expectedLast, shots) {
+  if (!Number.isSafeInteger(episodeId) || episodeId <= 0 ||
+      !Number.isSafeInteger(expectedLast) || expectedLast < 0 ||
+      !Array.isArray(shots) || !shots.length || shots.length > 200) {
+    throw new TypeError('分镜导入参数无效，每次可追加 1–200 个分镜');
+  }
+  for (const [index, shot] of shots.entries()) {
+    if (typeof shot?.description !== 'string' || !shot.description.trim() || shot.description.length > 4000 ||
+        typeof shot.shot_type !== 'string' || !shot.shot_type.trim() || shot.shot_type.length > 32 ||
+        !Number.isFinite(shot.duration) || shot.duration < 1 || shot.duration > 60) {
+      throw new TypeError(`所选第 ${index + 1} 个分镜的画面、景别或时长无效`);
+    }
+  }
+
+  return db.transaction(() => {
+    const episode = db.prepare(`
+      SELECT e.id, COALESCE(MAX(s.storyboard_number), 0) AS last
+      FROM episodes e JOIN dramas d ON d.id = e.drama_id AND d.deleted_at IS NULL
+      LEFT JOIN storyboards s ON s.episode_id = e.id AND s.deleted_at IS NULL
+      WHERE e.id = ? AND e.deleted_at IS NULL GROUP BY e.id
+    `).get(episodeId);
+    if (!episode) throw new RangeError('剧集不存在或已删除');
+    if (episode.last !== expectedLast) {
+      throw Object.assign(new Error('分镜列表已变化，请刷新后核对是否已导入'), { code: 'STALE_PREVIEW' });
+    }
+    const insert = db.prepare(`
+      INSERT INTO storyboards (episode_id, storyboard_number, title, description, action, image_prompt, video_prompt,
+        shot_type, duration, status, created_at, updated_at)
+      VALUES (@episodeId, @number, @title, @picture, @picture, @picture, @picture,
+        @shotType, @duration, 'pending', @now, @now) RETURNING *
+    `);
+    const now = new Date().toISOString();
+    return shots.map((shot, index) => {
+      const number = episode.last + index + 1;
+      // 画面同时作为初始动作及图、视频提示词，导入后可在分镜卡片分别编辑。
+      return insert.get({
+        episodeId, number, title: `镜头 ${number}`, picture: shot.description.trim(),
+        shotType: shot.shot_type.trim(), duration: shot.duration, now,
+      });
+    });
+  }).immediate();
+}
+
 function updateStoryboard(db, log, id, req) {
   const row = db.prepare('SELECT id FROM storyboards WHERE id = ? AND deleted_at IS NULL').get(Number(id));
   if (!row) return null;
@@ -261,6 +305,7 @@ function insertBeforeStoryboard(db, log, targetId) {
 }
 
 module.exports = {
+  appendStoryboards,
   createStoryboard,
   insertBeforeStoryboard,
   updateStoryboard,

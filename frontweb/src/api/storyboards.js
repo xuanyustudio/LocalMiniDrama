@@ -67,6 +67,9 @@ function postUniversalSegmentNdjsonStream(url, body, onDelta) {
 }
 
 export const storyboardsAPI = {
+  append(episodeId, expectedLast, shots) {
+    return request.post(`/episodes/${episodeId}/storyboards/append`, { expected_last: expectedLast, shots })
+  },
   get(id) {
     return request.get(`/storyboards/${id}`)
   },

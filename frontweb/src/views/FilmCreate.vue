@@ -877,6 +877,14 @@
             <ElButton type="info" plain size="large" @click="onAddSingleStoryboard">
             添加一个分镜
             </ElButton>
+            <StoryboardImportDialog
+              :key="currentEpisodeId"
+              :episode-id="currentEpisodeId"
+              :episode-number="store.currentEpisode?.episode_number"
+              :last-number="lastStoryboardNumber"
+              :disabled="storyboardGenerating || batchImageRunning || batchVideoRunning || pipelineRunning || universalOmniPolishRunning"
+              @appended="onStoryboardsAppended"
+            />
           </div>
           <template v-if="storyboards.length > 0">
             <div class="sb-batch-right">
@@ -2636,6 +2644,7 @@ import { storeToRefs } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Setting, Plus, Minus, Sunny, Moon, MagicStick, Upload, Delete, Check, Loading, WarningFilled, User, Box, Picture, Film, VideoCamera, Document, InfoFilled, Refresh, ZoomIn, QuestionFilled, DocumentAdd, Expand, Fold, VideoPlay, Grid, Close } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
+import StoryboardImportDialog from '@/components/StoryboardImportDialog.vue'
 import { useFilmStore } from '@/stores/film'
 import { useGenerationTaskStore, GEN_RESOURCE } from '@/stores/generationTaskStore'
 import { syncGeneratingSetsFromStore, buildEpisodeContext, buildExtractTaskMeta, isEpisodeExtractRunning } from '@/composables/useGenerationTaskSync'
@@ -6790,6 +6799,23 @@ async function onGenerateStoryboard() {
   } finally {
     clearInterval(refreshTimer)
     genStore.markDone(meta)
+  }
+}
+
+const lastStoryboardNumber = computed(() =>
+  storyboards.value.reduce((max, row) => Math.max(max, Number(row.storyboard_number) || 0), 0)
+)
+
+function onStoryboardsAppended(added) {
+  const episode = store.currentEpisode
+  if (!episode || episode.id !== added[0]?.episode_id) return
+  // 仅初始化新增行，不重载项目，避免覆盖旧镜头尚未保存的编辑。
+  episode.storyboards = [...(episode.storyboards || []), ...added]
+  for (const row of added) {
+    sbTitle.value[row.id] = row.title
+    sbAction.value[row.id] = row.action
+    sbShotType.value[row.id] = row.shot_type
+    sbDuration.value[row.id] = row.duration
   }
 }
 
