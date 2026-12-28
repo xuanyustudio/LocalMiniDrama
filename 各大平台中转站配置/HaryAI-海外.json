@@ -1,0 +1,89 @@
+[
+  {
+    "service_type": "text",
+    "provider": "haryai",
+    "api_protocol": "openai",
+    "name": "HaryAI 文本/剧本对话",
+    "base_url": "https://api.haryai.com/v1",
+    "api_key": "",
+    "model": [
+      "deepseek-flash",
+      "deepseek-v4-pro"
+    ],
+    "default_model": "deepseek-flash",
+    "endpoint": "/chat/completions",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "image",
+    "provider": "haryai",
+    "api_protocol": "openai",
+    "name": "HaryAI 文生图",
+    "base_url": "https://api.haryai.com/v1",
+    "api_key": "",
+    "model": [
+      "dola-seedream-5-5-261028",
+      "gemini-nano-banana-3",
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-image"
+    ],
+    "default_model": "dola-seedream-5-5-261028",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "storyboard_image",
+    "provider": "haryai",
+    "api_protocol": "openai",
+    "name": "HaryAI 分镜生图",
+    "base_url": "https://api.haryai.com/v1",
+    "api_key": "",
+    "model": [
+      "dola-seedream-5-5-261028",
+      "gemini-nano-banana-3",
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-image"
+    ],
+    "default_model": "dola-seedream-5-5-261028",
+    "endpoint": "/images/generations",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  },
+  {
+    "service_type": "video",
+    "provider": "haryai",
+    "api_protocol": "volcengine",
+    "name": "HaryAI 视频生成 (Seedance)",
+    "base_url": "https://api.haryai.com/api/v3",
+    "api_key": "",
+    "model": [
+      "doubao-seedance-2-6-flash-261215",
+      "doubao-seedance-2-6-261215",
+      "dreamina-seedance-2-6-flash-261215",
+      "dreamina-seedance-2-6-261215",
+      "doubao-seedance-2-5-260628",
+      "doubao-seedance-2-5-flash-261115",
+      "doubao-seedance-2-0-260128",
+      "doubao-seedance-2-0-fast-260128",
+      "doubao-seedance-2-0-mini-260615"
+    ],
+    "default_model": "doubao-seedance-2-6-flash-261215",
+    "endpoint": "/contents/generations/tasks",
+    "query_endpoint": "/contents/generations/tasks/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

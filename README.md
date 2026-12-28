@@ -335,3 +335,7 @@ LocalMiniDrama/
 ### Pixel Router 图片与视频
 
 在「AI 配置」导入 `各大平台中转站配置/PixelRouter-海外.json`，分别填写正式密钥并选择图片、分镜图或视频模型。默认使用 Seedream 5.5 和 Muse Video 2，也可选择 auto。图片每次上限 0.10 美元，视频每次上限 0.80 美元。参考图与首尾帧需要 HTTPS 链接，本地素材不会自动上传。视频中断时请使用原任务 ID 查询，避免重复提交。
+
+### HaryAI 文本、图片与视频
+
+在「AI 配置」导入 `各大平台中转站配置/HaryAI-海外.json`，为每一项填写自己的 [HaryAI](https://haryai.com/zh) 密钥。HaryAI 是第三方模型网关。默认使用 DeepSeek Flash、Seedream 5.5 和 Seedance 2.6 Flash。视频走方舟格式，支持首尾帧和多张参考图。本地图片会转成 base64 发送；Gemini 图片模型的参考图只支持这种方式，不支持公网链接。
