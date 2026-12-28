@@ -82,7 +82,8 @@ function joinBlocks(blocks) {
 
 function field(getField, sb, key) {
   const v = getField?.(sb, key)
-  if (v != null && v !== '') return cellText(v)
+  // 空字符串是用户主动清空的草稿，只有未提供草稿时才读已保存的值。
+  if (v != null) return cellText(v)
   return cellText(sb[key])
 }
 
