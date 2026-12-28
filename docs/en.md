@@ -188,6 +188,7 @@ You can also double-click `run_dev.bat` at the project root to **start both serv
 | Google Gemini (Imagen / Veo) | — | ✅ | ✅ |
 | Vidu | — | — | ✅ |
 | NanoBanana (via proxy) | — | ✅ | — |
+| Xindu (OpenAI-compatible multi-model gateway) | ✅ | — | — |
 | Local (Ollama, OpenAI-compat.) | ✅ | — | — |
 | Other OpenAI-compatible APIs | ✅ | ✅ | — |
 

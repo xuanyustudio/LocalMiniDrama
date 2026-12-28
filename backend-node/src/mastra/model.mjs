@@ -1,6 +1,8 @@
 import { createRequire } from 'module';
 
-const { flattenModelIds, pickModelId, remapArkModelId } = createRequire(import.meta.url)('../services/modelId.js');
+const requireCjs = createRequire(import.meta.url);
+const { flattenModelIds, pickModelId, remapArkModelId } = requireCjs('../services/modelId.js');
+const { normalizeBearerApiKey, normalizeOpenAiBaseUrl } = requireCjs('../services/openaiCompat.js');
 
 function chooseModelName(row) {
   const models = flattenModelIds(row.model);
@@ -21,7 +23,7 @@ export function resolveTextModel(db) {
      LIMIT 1`
   ).get();
   if (!row) return { ok: false, error: '请先在 AI 配置里添加文本模型' };
-  const url = String(row.base_url || '').trim().replace(/\/+$/, '');
+  const url = normalizeOpenAiBaseUrl(row.base_url);
   const modelName = chooseModelName(row);
   if (!url || !modelName) return { ok: false, error: '文本模型的 base_url 或模型名为空' };
   return {
@@ -29,7 +31,7 @@ export function resolveTextModel(db) {
     model: {
       id: `custom/${modelName}`,
       url,
-      apiKey: row.api_key || '',
+      apiKey: normalizeBearerApiKey(row.api_key),
       api: 'chat',
     },
   };
