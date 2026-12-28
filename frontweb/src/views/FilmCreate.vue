@@ -5724,11 +5724,7 @@ async function onExportStoryboardSheet() {
           layout_description: sbLayoutDescription.value[id],
           universal_segment_text: sbUniversalSegmentText.value[id],
         }
-        if (Object.prototype.hasOwnProperty.call(map, key)) {
-          const v = map[key]
-          return v != null && v !== '' ? v : sb[key]
-        }
-        return sb[key]
+        return map[key] ?? sb[key]
       },
     },
     filenameBase
