@@ -1809,7 +1809,7 @@ async function callDashScopeVideoApi(config, log, opts) {
   } else if (model === 'wanx2.1-vace-plus') {
     url = base + DASHSCOPE_VIDEO_GENERATION;
     const rawRefs = Array.isArray(reference_urls) ? reference_urls.filter(Boolean).slice(0, 3) : [];
-    const refs = rawRefs.map(toImageInput).filter(Boolean);
+    const refs = (await Promise.all(rawRefs.map(toImageInput))).filter(Boolean);
     if (refs.length === 0) return { error: 'wanx2.1-vace-plus ???????? 3 ??' };
     body = {
       model,
@@ -1819,7 +1819,7 @@ async function callDashScopeVideoApi(config, log, opts) {
   } else if (model === 'wan2.6-r2v-flash') {
     url = base + DASHSCOPE_VIDEO_GENERATION;
     const rawRefs = Array.isArray(reference_urls) ? reference_urls.filter(Boolean).slice(0, 5) : [];
-    const refs = rawRefs.map(toImageInput).filter(Boolean);
+    const refs = (await Promise.all(rawRefs.map(toImageInput))).filter(Boolean);
     if (refs.length === 0) return { error: 'wan2.6-r2v-flash ??????????? 5 ??' };
     body = {
       model,
