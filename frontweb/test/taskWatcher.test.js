@@ -222,3 +222,45 @@ test('stopAll 清掉全部未结束的监视（组件卸载路径）', async () 
   assert.equal(polls, 0)
   assert.equal(seen.length, 0)
 })
+
+test('slow requests do not overlap or report completion after stopAll', async () => {
+  let tick, finish
+  let calls = 0
+  const pending = new Promise(resolve => { finish = resolve })
+  const events = []
+  const watcher = createTaskWatcher({
+    getTask: () => { calls++; return pending },
+    setInterval: fn => { tick = fn; return 1 },
+    clearInterval: () => {},
+  })
+  watcher.watch('slow', event => events.push(event))
+  const first = tick()
+  const second = tick()
+  watcher.stopAll()
+  finish({ status: 'completed' })
+  await Promise.all([first, second])
+  assert.deepEqual(events, [])
+  assert.equal(calls, 1)
+})
+
+test('an in-flight request cannot emit a second terminal event after timeout', async () => {
+  let tick, finish
+  let now = 0
+  const pending = new Promise(resolve => { finish = resolve })
+  const events = []
+  const watcher = createTaskWatcher({
+    getTask: () => pending,
+    now: () => now,
+    maxDurationMs: 10,
+    setInterval: fn => { tick = fn; return 1 },
+    clearInterval: () => {},
+  })
+  watcher.watch('slow', event => events.push(event.status))
+  const first = tick()
+  now = 10
+  const second = tick()
+  finish({ status: 'completed' })
+  await Promise.all([first, second])
+  assert.deepEqual(events, ['timeout'])
+  assert.equal(watcher.size(), 0)
+})

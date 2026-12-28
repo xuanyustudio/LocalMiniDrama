@@ -36,14 +36,27 @@ export function createTaskWatcher({
    */
   function watch(taskId, onTerminal) {
     const startedAt = now()
+    let inFlight = false
     const timer = setTimer(async () => {
+      if (inFlight) {
+        if (now() - startedAt >= maxDurationMs) {
+          stop(timer)
+          onTerminal({ status: 'timeout' })
+        }
+        return
+      }
+      inFlight = true
       let data = null
       try {
         const task = await getTask(taskId)
         data = task?.data ?? task
       } catch (_) {
         /* 瞬时错误下一轮再查，整体时限兜底 */
+      } finally {
+        inFlight = false
       }
+      // 等待请求期间可能已超时，或抽屉已卸载。
+      if (!timers.has(timer)) return
       if (data && (data.status === 'completed' || data.status === 'failed')) {
         stop(timer)
         onTerminal({ status: data.status, task: data })
