@@ -36,6 +36,7 @@ export const PROVIDER_API_KEY_URLS = {
   xai: 'https://console.x.ai/',
   grok: 'https://console.x.ai/',
   imagineart: 'https://www.imagine.art/api',
+  loopling: 'https://loopling.ai/developers/keys?lang=zh',
 }
 
 export function isXinduHostUrl(urlStr) {

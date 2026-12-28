@@ -376,6 +376,7 @@
             <el-option label="OpenRouter（统一文本 / 图片 / 视频 / TTS）" value="openrouter" />
             <el-option label="万有引力 API / lxmone.xyz（Seedance 2.5 / 2.0 / Wan 3.0 / MiniMax H3 / GPT-Image-2）" value="wanyou" />
             <el-option label="ImagineArt（ImagineArt 2.0 图片 / Seedance 2.0 视频，异步轮询）" value="imagineart" />
+            <el-option v-if="form.service_type === 'video'" label="loopling（视频）" value="loopling" />
             <el-option label="火山引擎（豆包 Seedream / Seedance）" value="volcengine" />
             <el-option label="火山即梦 Seedance 全能（方舟多图参考，Seedance 2.0 等）" value="volcengine_omni" />
             <el-option label="通义万象 DashScope" value="dashscope" />
@@ -1557,6 +1558,7 @@ const providerConfigs = {
     { id: 'openrouter', name: 'OpenRouter', models: ['x-ai/grok-imagine-video-1.5-lite', 'x-ai/grok-imagine-video-1.5', 'google/veo-3.1-lite'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['seedance2.5-720s', 'seedance2.5-480s', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'sd2.0-720p', 'wan3.0-video', 'minimax-h3-8s', 'minimax-h3-15s', 'minimax-h3-30s'] },
     { id: 'imagineart', name: 'ImagineArt', models: ['seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini'] },
+    { id: 'loopling', name: 'loopling', models: ['seedance-2.6-flash', 'seedance-2.6', 'seedance-2.5-flash', 'seedance-2.5', 'seedance-2.0-mini', 'seedance-2.0-fast', 'seedance-2.0', 'happywan', 'pixverse-v7', 'kling-4.5', 'kling-4.0', 'omni-1.2-flash'] },
   ],
   tts: [
     { id: 'minimax', name: 'MiniMax T2A', models: ['speech-02-hd', 'speech-02-turbo'] },
@@ -1598,6 +1600,7 @@ const providerProtocolMap = {
   wanyou: 'wanyou',
   xindu: 'openai',
   imagineart: 'imagineart',
+  loopling: 'loopling',
   jimeng_ai_api: 'jimeng_ai_api',
   jimeng_material_api: '',
 }
@@ -1634,6 +1637,7 @@ function getBaseUrlForProvider(provider, serviceType) {
   if (p === 'wanyou') return 'https://lxmone.xyz/v1'
   if (p === 'xindu') return XINDU_BASE_URL
   if (p === 'imagineart') return 'https://api.imagine.art/v1'
+  if (p === 'loopling') return 'https://loopling.ai/v1'
   return 'https://api.chatfire.site/v1'
 }
 
@@ -1794,6 +1798,8 @@ const endpointPreviewInfo = computed(() => {
       submitPath = '/videos'
     } else if (proto === 'imagineart' || p === 'imagineart') {
       submitPath = '/video/generate'
+    } else if (proto === 'loopling' || p === 'loopling') {
+      submitPath = '/video/generations'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       submitPath = '/v2/video_generation'
     } else if (proto === 'xai') {
@@ -1844,6 +1850,8 @@ const endpointPreviewInfo = computed(() => {
       queryPath = '/videos/{taskId}'
     } else if (proto === 'imagineart' || p === 'imagineart') {
       queryPath = '/generations/{taskId}/status'
+    } else if (proto === 'loopling' || p === 'loopling') {
+      queryPath = '/video/generations/{taskId}'
     } else if (proto === 'minimax_h3' || p === 'minimax_h3') {
       queryPath = '/v2/query/video_generation/{taskId}'
     } else if (proto === 'xai') {

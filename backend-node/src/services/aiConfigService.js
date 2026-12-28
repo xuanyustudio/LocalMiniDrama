@@ -23,6 +23,7 @@ const {
   fetchWithSafeRedirects,
   parseOpenAiModelsPayload,
 } = require('./openaiCompat');
+const loopling = require('./loopling');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -139,6 +140,9 @@ function createConfig(db, log, req) {
     } else if (p === 'pixelrouter') {
       endpoint = '/generations';
       queryEndpoint = '/generations/{taskId}';
+    } else if (p === 'loopling') {
+      endpoint = '/video/generations';
+      queryEndpoint = '/video/generations/{taskId}';
     } else if (p === 'openrouter') {
       if (st === 'text') endpoint = '/chat/completions';
       else if (st === 'image' || st === 'storyboard_image') endpoint = '/images';
@@ -312,6 +316,12 @@ async function testConnection(opts) {
   const provider = (opts.provider || 'openai').toLowerCase();
   const serviceType = (opts.service_type || '').toLowerCase();
   let endpoint = opts.endpoint || '';
+
+  // --- loopling：零成本校验 Key（GET /v1/me）。放在按 Base URL 识别的服务商之前，Key 才不会发到别家 ---
+  if (loopling.isLoopling(opts)) {
+    await loopling.checkKey(opts);
+    return;
+  }
 
   // --- OpenRouter：零成本校验 Key（GET /api/v1/key）---
   if (isOpenRouterConfig(opts)) {
@@ -725,6 +735,9 @@ async function fetchRemoteModels(opts = {}) {
     const rawModels = Array.isArray(payload?.models) ? payload.models : [];
     const models = filterWanyouCatalogModels(rawModels, serviceType);
     return { source: 'wanyou_catalog', models };
+  }
+  if (loopling.isLoopling(opts)) {
+    return { source: 'loopling_models', models: (await loopling.videoModels(opts)).map((m) => m.id) };
   }
 
   if (isImagineArtConfig(opts)) {

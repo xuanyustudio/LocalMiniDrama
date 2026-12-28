@@ -95,6 +95,7 @@ const { spawnSync } = require('child_process');
 const { randomUUID } = require('crypto');
 const videoClient = require('./videoClient');
 const { getOpenRouterAttributionHeaders } = require('./openrouterHeaders');
+const { isLoopling } = require('./loopling');
 const taskService = require('./taskService');
 const { ipv4Request, formatNetError } = require('../utils/ipv4Http');
 const storageLayout = require('./storageLayout');
@@ -654,6 +655,8 @@ async function processVideoGeneration(db, log, videoGenId) {
     const dashscopeFrames = explicitProtocol
       ? explicitProtocol === 'dashscope'
       : String(config.provider || '').trim().toLowerCase() === 'dashscope';
+    // loopling 自己在首尾帧与参考图之间二选一，两者都要交给它
+    const keepFrames = dashscopeFrames || isLoopling(config);
     if (row.task_id && hasOmniRefs) {
       taskService.updateTaskStatus(
         db,
@@ -675,9 +678,9 @@ async function processVideoGeneration(db, log, videoGenId) {
       provider: row.provider,
       drama_id: row.drama_id,
       storyboard_id: row.storyboard_id || undefined,
-      image_url: (hasOmniRefs && !dashscopeFrames) ? undefined : row.image_url,
-      first_frame_url: (hasOmniRefs && !dashscopeFrames) ? undefined : row.first_frame_url,
-      last_frame_url: (hasOmniRefs && !dashscopeFrames) ? undefined : row.last_frame_url,
+      image_url: (hasOmniRefs && !keepFrames) ? undefined : row.image_url,
+      first_frame_url: (hasOmniRefs && !keepFrames) ? undefined : row.first_frame_url,
+      last_frame_url: (hasOmniRefs && !keepFrames) ? undefined : row.last_frame_url,
       reference_urls,
       files_base_url: filesBaseUrl,
       storage_local_path: storageLocalPath,

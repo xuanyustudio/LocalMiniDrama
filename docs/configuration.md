@@ -16,6 +16,7 @@
   - [申请 API Key](#申请-api-key-1)
   - [可用模型](#可用模型-1)
   - [配置示例](#配置示例-1)
+- [loopling（视频）](#loopling视频)
 - [本地部署模型（Ollama 等）](#本地部署模型ollama-等)
 - [其他 OpenAI 兼容接口](#其他-openai-兼容接口)
 - [一键配置功能](#一键配置功能)
@@ -155,6 +156,24 @@ API Key：xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 | seed | 随机种子，固定可复现结果 | 随机 |
 | camera_fixed | 是否固定摄像机 | `false` |
 | watermark | 是否添加水印 | `false` |
+
+---
+
+## loopling（视频）
+
+只用于视频生成，费用由你自己的 loopling 账户支付。先[创建 API Key](https://loopling.ai/developers/keys?lang=zh)，再新增配置，或导入 `各大平台中转站配置/loopling-海外.json`：
+
+```
+服务商：loopling
+Base URL：https://loopling.ai/v1
+API Key：你的 loopling API Key
+模型：seedance-2.6-flash（「拉取在线模型」可获取当前在售列表）
+```
+
+- 支持文生视频、首帧 / 首尾帧，以及全能模式的多图参考。时长会自动收进所选模型的范围；分辨率不支持时，会显示接口返回的原因。
+- 本地图片会先上传到 loopling，再用于生成。
+- 断线或重启后会接着查同一个任务。若提示结果未确认，请点「继续查询」，不要重新生成，以免重复计费。
+- 请求会带上 `"metadata": {"client": "LocalMiniDrama"}`，仅标明来自本项目，不含用户信息。
 
 ---
 
