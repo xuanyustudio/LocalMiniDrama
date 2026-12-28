@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import { parseSseBlock } from '@/utils/agentStream'
+import { parseSseBlock, SSE_BOUNDARY } from '@/utils/agentStream'
 
 async function readError(response) {
   try {
@@ -24,7 +24,7 @@ export async function streamAgent(path, body, onEvent) {
     const { value, done } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
-    const parts = buffer.split('\n\n')
+    const parts = buffer.split(SSE_BOUNDARY)
     buffer = parts.pop() || ''
     for (const event of parseSseBlock(`${parts.join('\n\n')}\n\n`)) onEvent(event)
   }
