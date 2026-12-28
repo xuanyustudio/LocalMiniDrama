@@ -24,6 +24,7 @@ const {
   parseOpenAiModelsPayload,
 } = require('./openaiCompat');
 const loopling = require('./loopling');
+const modelhub = require('./modelhub');
 const { flattenModelIds, pickModelId, remapArkModelId, remapArkModelList, isOfficialArkBase } = require('./modelId');
 function modelToDb(model) {
   if (model == null) return null;
@@ -143,6 +144,9 @@ function createConfig(db, log, req) {
     } else if (p === 'loopling') {
       endpoint = '/video/generations';
       queryEndpoint = '/video/generations/{taskId}';
+    } else if (p === 'modelhub') {
+      endpoint = '/v1/videos/generations';
+      queryEndpoint = '/v1/videos/tasks/{taskId}';
     } else if (p === 'openrouter') {
       if (st === 'text') endpoint = '/chat/completions';
       else if (st === 'image' || st === 'storyboard_image') endpoint = '/images';
@@ -320,6 +324,12 @@ async function testConnection(opts) {
   // --- loopling：零成本校验 Key（GET /v1/me）。放在按 Base URL 识别的服务商之前，Key 才不会发到别家 ---
   if (loopling.isLoopling(opts)) {
     await loopling.checkKey(opts);
+    return;
+  }
+
+  // --- ModelHub：零成本校验 Key（GET /openai/v1/models）---
+  if (modelhub.isModelHub(opts)) {
+    await modelhub.checkKey(opts);
     return;
   }
 
@@ -738,6 +748,9 @@ async function fetchRemoteModels(opts = {}) {
   }
   if (loopling.isLoopling(opts)) {
     return { source: 'loopling_models', models: (await loopling.videoModels(opts)).map((m) => m.id) };
+  }
+  if (modelhub.isModelHub(opts)) {
+    return { source: 'modelhub_models', models: await modelhub.fetchVideoModelIds(opts) };
   }
 
   if (isImagineArtConfig(opts)) {

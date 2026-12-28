@@ -3,6 +3,24 @@ export const XINDU_PROVIDER_NAME = '星渡 Xindu'
 export const XINDU_BASE_URL = 'https://xindu.xyz/v1'
 export const XINDU_API_KEY_URL = 'https://xindu.xyz'
 
+export const MODELHUB_PROVIDER_ID = 'modelhub'
+export const MODELHUB_PROVIDER_NAME = 'ModelHub'
+export const MODELHUB_BASE_URL = 'https://modelhub.cc'
+export const MODELHUB_API_KEY_URL = 'https://modelhub.cc/quick-start?utm_source=localminidrama&utm_medium=oss_plugin'
+
+export const MODELHUB_VIDEO_MODELS = [
+  'seedance-2.6-flash',
+  'seedance-2.6',
+  'seedance-2.5-flash',
+  'seedance-2.5',
+  'seedance-2.0-mini',
+  'seedance-2.0-fast',
+  'seedance-2.0',
+  'happywan',
+  'happywan-prime',
+  'kling-4.5-preview',
+]
+
 export const XINDU_TEXT_MODELS = [
   'deepseek-v3.2',
   'gpt-5.4',
@@ -37,6 +55,22 @@ export const PROVIDER_API_KEY_URLS = {
   grok: 'https://console.x.ai/',
   imagineart: 'https://www.imagine.art/api',
   loopling: 'https://loopling.ai/developers/keys?lang=zh',
+  modelhub: MODELHUB_API_KEY_URL,
+}
+
+export function isModelHubHostUrl(urlStr) {
+  const raw = String(urlStr || '').trim()
+  if (!raw) return false
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    if (parsed.port && parsed.port !== '443') return false
+    const host = parsed.hostname.toLowerCase()
+    return host === 'modelhub.cc' || host === 'api.modelhub.cc'
+  } catch {
+    return false
+  }
 }
 
 export function isXinduHostUrl(urlStr) {
@@ -79,6 +113,9 @@ export function getProviderApiKeyUrl(provider, baseUrl = '') {
   }
   if (isXinduHostUrl(baseUrl)) {
     return XINDU_API_KEY_URL
+  }
+  if (isModelHubHostUrl(baseUrl)) {
+    return MODELHUB_API_KEY_URL
   }
   return ''
 }

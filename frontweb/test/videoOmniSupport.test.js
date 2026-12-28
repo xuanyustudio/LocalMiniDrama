@@ -69,6 +69,21 @@ test('explicit supports_universal_omni setting still enables omni', () => {
   assert.equal(canUseUniversalOmniVideoApi(cfg), true)
 })
 
+test('ModelHub Seedance/HappyWan models are omni-capable while kling-4.5-preview is first_last_frames-only', () => {
+  assert.equal(
+    canUseUniversalOmniVideoApi({ provider: 'modelhub', api_protocol: 'modelhub', model: 'seedance-2.6-flash' }),
+    true
+  )
+  assert.equal(
+    canUseUniversalOmniVideoApi({ provider: 'modelhub', api_protocol: 'modelhub', model: 'happywan' }),
+    true
+  )
+  assert.equal(
+    canUseUniversalOmniVideoApi({ provider: 'modelhub', api_protocol: 'modelhub', model: 'kling-4.5-preview' }),
+    false
+  )
+})
+
 test('non omni-capable models without opt-in are rejected', () => {
   assert.equal(canUseUniversalOmniVideoApi({ provider: 'openai', model: 'sora-2' }), false)
   assert.equal(

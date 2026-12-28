@@ -10,8 +10,14 @@ import {
   XINDU_BASE_URL,
   XINDU_API_KEY_URL,
   XINDU_TEXT_MODELS,
+  MODELHUB_PROVIDER_ID,
+  MODELHUB_PROVIDER_NAME,
+  MODELHUB_BASE_URL,
+  MODELHUB_API_KEY_URL,
+  MODELHUB_VIDEO_MODELS,
   getProviderApiKeyUrl,
   isXinduHostUrl,
+  isModelHubHostUrl,
   sanitizeExternalHttpUrl,
 } from '../src/utils/providerCatalog.js'
 
@@ -42,9 +48,42 @@ test('getProviderApiKeyUrl resolves Xindu and major presets safely and blocks no
   assert.equal(getProviderApiKeyUrl('custom', 'https://xindu.xyz.evil.com/v1'), '')
   assert.equal(getProviderApiKeyUrl('openrouter'), 'https://openrouter.ai/keys')
   assert.equal(getProviderApiKeyUrl('loopling'), 'https://loopling.ai/developers/keys?lang=zh')
+  assert.equal(
+    getProviderApiKeyUrl('modelhub'),
+    'https://modelhub.cc/quick-start?utm_source=localminidrama&utm_medium=oss_plugin'
+  )
+  assert.equal(
+    getProviderApiKeyUrl('custom', 'https://modelhub.cc'),
+    'https://modelhub.cc/quick-start?utm_source=localminidrama&utm_medium=oss_plugin'
+  )
+  assert.equal(getProviderApiKeyUrl('custom', 'https://modelhub.cc.evil.com'), '')
   assert.equal(isXinduHostUrl('https://xindu.xyz/v1'), true)
   assert.equal(isXinduHostUrl('http://xindu.xyz/v1'), false)
+  assert.equal(isModelHubHostUrl('https://modelhub.cc'), true)
+  assert.equal(isModelHubHostUrl('https://api.modelhub.cc/v1'), true)
+  assert.equal(isModelHubHostUrl('http://modelhub.cc'), false)
   assert.equal(sanitizeExternalHttpUrl('javascript:alert(1)'), '')
+})
+
+test('ModelHub catalog exposes verified Seedance 2.6/2.5/2.0 models, base URL, and attributed API key link', () => {
+  assert.equal(MODELHUB_PROVIDER_ID, 'modelhub')
+  assert.equal(MODELHUB_PROVIDER_NAME, 'ModelHub')
+  assert.equal(MODELHUB_BASE_URL, 'https://modelhub.cc')
+  assert.equal(
+    MODELHUB_API_KEY_URL,
+    'https://modelhub.cc/quick-start?utm_source=localminidrama&utm_medium=oss_plugin'
+  )
+  assert.ok(MODELHUB_VIDEO_MODELS.includes('seedance-2.6-flash'))
+  assert.ok(MODELHUB_VIDEO_MODELS.includes('seedance-2.6'))
+  assert.ok(MODELHUB_VIDEO_MODELS.includes('seedance-2.5-flash'))
+  assert.ok(MODELHUB_VIDEO_MODELS.includes('seedance-2.5'))
+  assert.ok(MODELHUB_VIDEO_MODELS.includes('seedance-2.0-mini'))
+
+  const vuePath = path.resolve(__dirname, '..', 'src', 'components', 'AIConfigContent.vue')
+  const vue = fs.readFileSync(vuePath, 'utf-8')
+  assert.ok(vue.includes('{ id: MODELHUB_PROVIDER_ID, name: MODELHUB_PROVIDER_NAME, models: MODELHUB_VIDEO_MODELS }'))
+  assert.ok(vue.includes("if (p === 'modelhub') return MODELHUB_BASE_URL"))
+  assert.ok(vue.includes('value="modelhub"'))
 })
 
 test('AIConfigContent.vue wires Xindu option, brand SVG logo, and clickable Get API Key link', () => {
