@@ -277,58 +277,45 @@ describe('ImagineArt integration', () => {
     }
   });
 
-  it('validates the key and lists models by type through aiConfigService', async () => {
-    const { server, base } = await startMockServer((req, res) => {
-      if (req.url.startsWith('/v1/models')) {
-        if (req.headers.authorization !== 'Bearer good-key') {
-          return jsonRes(res, 401, { status: 'error', message: 'invalid key' });
-        }
-        return jsonRes(res, 200, {
-          status: 'success',
-          data: [
-            { id: 'imagineart-2.0', type: 'image' },
-            { id: 'seedance-2.0', type: 'video' },
-            { id: 'old-model', type: 'image', deprecated_at: '2026-01-01T00:00:00Z' },
-          ],
-        });
+  it('validates the key and lists models by type through aiConfigService', async (t) => {
+    // Keep the real provider URL validation in place and mock only the HTTP transport.
+    const config = {
+      provider: 'imagineart',
+      service_type: 'image',
+      base_url: 'https://api.imagine.art/v1',
+      api_key: 'good-key',
+    };
+    const calls = [];
+    t.mock.method(globalThis, 'fetch', async (url, opts) => {
+      const auth = new Headers(opts.headers).get('authorization');
+      calls.push([opts.method, url, auth]);
+      if (auth !== 'Bearer good-key') {
+        return Response.json({ status: 'error', message: 'invalid key' }, { status: 401 });
       }
-      return jsonRes(res, 404, { status: 'error', message: 'not found' });
+      return Response.json({
+        status: 'success',
+        data: [
+          { id: 'imagineart-2.0', type: 'image' },
+          { id: 'seedance-2.0', type: 'video' },
+          { id: 'old-model', type: 'image', deprecated_at: '2026-01-01T00:00:00Z' },
+        ],
+      });
     });
-    try {
-      await aiConfigService.testConnection({
-        provider: 'imagineart',
-        service_type: 'image',
-        base_url: base,
-        api_key: 'good-key',
-        model: ['imagineart-2.0'],
-      });
-      await assert.rejects(
-        aiConfigService.testConnection({
-          provider: 'imagineart',
-          service_type: 'image',
-          base_url: base,
-          api_key: 'bad-key',
-          model: ['imagineart-2.0'],
-        }),
-        /invalid key/
-      );
-      const images = await aiConfigService.fetchRemoteModels({
-        provider: 'imagineart',
-        service_type: 'image',
-        base_url: base,
-        api_key: 'good-key',
-      });
-      assert.deepEqual(images.models, ['imagineart-2.0']);
-      const videos = await aiConfigService.fetchRemoteModels({
-        provider: 'imagineart',
-        service_type: 'video',
-        base_url: base,
-        api_key: 'good-key',
-      });
-      assert.deepEqual(videos.models, ['seedance-2.0']);
-    } finally {
-      server.close();
-    }
+
+    const connection = { ...config, model: ['imagineart-2.0'] };
+    await aiConfigService.testConnection(connection);
+    await assert.rejects(aiConfigService.testConnection({ ...connection, api_key: 'bad-key' }), /invalid key/);
+    const images = await aiConfigService.fetchRemoteModels(config);
+    assert.deepEqual(images.models, ['imagineart-2.0']);
+    const videos = await aiConfigService.fetchRemoteModels({ ...config, service_type: 'video' });
+    assert.deepEqual(videos.models, ['seedance-2.0']);
+    const models = config.base_url + '/models';
+    assert.deepEqual(calls, [
+      ['GET', models, 'Bearer good-key'],
+      ['GET', models, 'Bearer bad-key'],
+      ['GET', models + '?limit=100', 'Bearer good-key'],
+      ['GET', models + '?limit=100', 'Bearer good-key'],
+    ]);
   });
 
   it('ships a sanitized ImagineArt preset for image, storyboard image, and video', () => {
