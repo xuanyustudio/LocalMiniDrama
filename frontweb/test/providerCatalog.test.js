@@ -41,6 +41,7 @@ test('getProviderApiKeyUrl resolves Xindu and major presets safely and blocks no
   assert.equal(getProviderApiKeyUrl('custom', 'https://xindu.xyz/v1'), 'https://xindu.xyz')
   assert.equal(getProviderApiKeyUrl('custom', 'https://xindu.xyz.evil.com/v1'), '')
   assert.equal(getProviderApiKeyUrl('openrouter'), 'https://openrouter.ai/keys')
+  assert.equal(getProviderApiKeyUrl('loopling'), 'https://loopling.ai/developers/keys?lang=zh')
   assert.equal(isXinduHostUrl('https://xindu.xyz/v1'), true)
   assert.equal(isXinduHostUrl('http://xindu.xyz/v1'), false)
   assert.equal(sanitizeExternalHttpUrl('javascript:alert(1)'), '')

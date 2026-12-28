@@ -46,6 +46,7 @@ function inferVideoProtocol(provider) {
   if (p === 'agnes') return 'agnes';
   if (p === 'minimax_h3') return 'minimax_h3';
   if (p === 'pixelrouter') return 'pixelrouter';
+  if (p === 'loopling') return 'loopling';
   if (p === 'openrouter') return 'openrouter';
   if (p === 'imagineart') return 'imagineart';
   if (p === 'wanyou') return 'wanyou';
@@ -4765,6 +4766,11 @@ async function callVideoApi(db, log, opts) {
     return require('./pixelRouter').generate(config, 'video', model, prompt, opts);
   }
 
+  if (protocol === 'loopling') {
+    return require('./loopling').generate(config, log, model, prompt, opts, (raw) =>
+      resolveVolcClassicImage(raw, files_base_url, storage_local_path, log, video_gen_id, 'loopling'));
+  }
+
   // OpenRouter protocol (api_protocol = 'openrouter')
   if (protocol === 'openrouter') {
     return callOpenRouterVideoApi(config, log, {
@@ -5026,6 +5032,9 @@ async function pollVideoTask(db, log, videoGenId, taskId, config, maxAttempts = 
   const protocol = resolveVideoProtocol(config);
   if (protocol === 'pixelrouter') {
     return require('./pixelRouter').poll(config, 'video', taskId, maxAttempts, intervalMs);
+  }
+  if (protocol === 'loopling') {
+    return require('./loopling').poll(db, log, config, videoGenId, taskId, maxAttempts, intervalMs);
   }
   const isDashScope = protocol === 'dashscope';
   const isGemini = protocol === 'gemini';

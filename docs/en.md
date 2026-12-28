@@ -189,6 +189,7 @@ You can also double-click `run_dev.bat` at the project root to **start both serv
 | Vidu | — | — | ✅ |
 | NanoBanana (via proxy) | — | ✅ | — |
 | Xindu (OpenAI-compatible multi-model gateway) | ✅ | — | — |
+| loopling | — | — | ✅ |
 | Local (Ollama, OpenAI-compat.) | ✅ | — | — |
 | Other OpenAI-compatible APIs | ✅ | ✅ | — |
 

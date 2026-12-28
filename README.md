@@ -220,6 +220,7 @@ cd frontweb && npm install && npm run dev
 | Vidu 生数科技 | — | — | ✅ |
 | NanoBanana（含代理） | — | ✅ | — |
 | 星渡 Xindu（OpenAI 兼容多模型网关） | ✅ | — | — |
+| loopling | — | — | ✅ |
 | 本地 Ollama 等 OpenAI 兼容 | ✅ | — | — |
 | 其他 OpenAI 兼容接口 | ✅ | ✅ | — |
 

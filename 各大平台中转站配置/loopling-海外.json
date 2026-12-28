@@ -1,0 +1,31 @@
+[
+  {
+    "service_type": "video",
+    "provider": "loopling",
+    "api_protocol": "loopling",
+    "name": "loopling 视频生成",
+    "base_url": "https://loopling.ai/v1",
+    "api_key": "",
+    "model": [
+      "seedance-2.6-flash",
+      "seedance-2.6",
+      "seedance-2.5-flash",
+      "seedance-2.5",
+      "seedance-2.0-mini",
+      "seedance-2.0-fast",
+      "seedance-2.0",
+      "happywan",
+      "pixverse-v7",
+      "kling-4.5",
+      "kling-4.0",
+      "omni-1.2-flash"
+    ],
+    "default_model": "seedance-2.6-flash",
+    "endpoint": "/video/generations",
+    "query_endpoint": "/video/generations/{taskId}",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
