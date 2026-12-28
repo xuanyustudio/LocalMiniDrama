@@ -1,5 +1,5 @@
-import { assetImageUrl } from './mediaUrl'
-import { parseDramaMetadata } from './canvasLayout'
+import { assetImageUrl } from './mediaUrl.js'
+import { parseDramaMetadata } from './canvasLayout.js'
 
 export function dramaUsesFirstLastFrame(drama) {
   const meta = parseDramaMetadata(drama?.metadata)
@@ -101,8 +101,11 @@ export function resolveSbVideoRecord(sb, videosBySbId) {
     }
     return list[0]
   }
-  if (sb.video_url || sb.local_path) {
-    return { video_url: sb.video_url, local_path: sb.local_path }
+  // 分镜图和视频都可能回写 local_path。仅视频文件可作为视频历史的回退。
+  const path = String(sb.video_local_path || sb.local_path || '').trim()
+  const localVideo = /\.(mp4|webm|mov|m4v|mkv|avi)(?:[?#]|$)/i.test(path) ? path : ''
+  if (sb.video_url || localVideo) {
+    return { video_url: sb.video_url, local_path: localVideo }
   }
   return null
 }
