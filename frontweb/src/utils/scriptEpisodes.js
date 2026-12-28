@@ -26,9 +26,21 @@ export function parseScriptIntoEpisodes(text) {
     new RegExp(`^［\\s*(${TITLE_IN_EP})(?:\\s*］\\s*|\\s{1,})(.*)$`),
   ]
 
+  const closingBrackets = { '【': '】', '《': '》', '<': '>', '＜': '＞', '[': ']', '［': '］' }
+
   function normalizeLineForEpisodeMarkers(trimmedLine) {
     const t = trimmedLine
     if (!t) return t
+    // 「【第一集 夜站】正文」与「【第一集】夜站 正文」使用相同的拆分规则。
+    const close = closingBrackets[t[0]]
+    const end = close ? t.indexOf(close) : -1
+    if (end > 0) {
+      const inside = t.slice(1, end).trim()
+      const marker = inside.match(markerRe)
+      if (marker && /\s/.test(inside[marker[1].length] || '')) {
+        return [inside, t.slice(end + 1).trim()].filter(Boolean).join(' ')
+      }
+    }
     for (const re of EP_LINE_UNWRAPPERS) {
       const um = re.exec(t)
       if (um) {
