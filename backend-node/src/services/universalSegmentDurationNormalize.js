@@ -43,25 +43,21 @@ function normalizeUniversalSegmentShotDurations(text, durationLabel, totalSec) {
 
   const weights = uniq.map((h) => Math.max(0.05, h.sec));
   const wsum = weights.reduce((a, b) => a + b, 0);
-  let allocated = 0;
-  const newSecs = uniq.map((_, idx) => {
-    if (idx === uniq.length - 1) {
-      const last = Math.round((total - allocated) * 10) / 10;
-      return Math.max(0.1, last);
-    }
-    const raw = (total * weights[idx]) / wsum;
-    const v = Math.max(0.1, Math.round(raw * 10) / 10);
-    allocated += v;
-    return v;
+  // 对累计时间点取整，避免各镜舍入误差全部堆到最后一镜。
+  // 每个后续镜头至少预留一个 0.1 秒单位。
+  const ticks = Math.round(total * 10);
+  if (ticks < uniq.length) return text;
+  let elapsed = 0;
+  let cumulative = 0;
+  const newSecs = weights.map((weight, idx) => {
+    cumulative += weight;
+    const idealEnd = Math.round((cumulative / wsum) * ticks);
+    const remaining = weights.length - idx - 1;
+    const end = Math.min(ticks - remaining, Math.max(elapsed + 1, idealEnd));
+    const duration = (end - elapsed) / 10;
+    elapsed = end;
+    return duration;
   });
-  const sumMid = newSecs.slice(0, -1).reduce((a, b) => a + b, 0);
-  newSecs[newSecs.length - 1] = Math.max(0.1, Math.round((total - sumMid) * 10) / 10);
-  const sumAll = newSecs.reduce((a, b) => a + b, 0);
-  if (sumAll > total + 0.05 || newSecs[newSecs.length - 1] < 0.09) {
-    const each = Math.max(0.1, Math.round((total / uniq.length) * 10) / 10);
-    for (let i = 0; i < uniq.length - 1; i++) newSecs[i] = each;
-    newSecs[uniq.length - 1] = Math.max(0.1, Math.round((total - each * (uniq.length - 1)) * 10) / 10);
-  }
 
   for (let j = 0; j < uniq.length; j++) {
     const { i, k } = uniq[j];
