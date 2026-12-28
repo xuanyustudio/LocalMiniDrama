@@ -32,3 +32,17 @@ test('uses default active config models when no config is selected', () => {
 test('uses selected config models when config is selected', () => {
   assert.deepEqual(getSelectableModels(configs, 'text', 2), ['qwen-plus'])
 })
+
+test('falls back to the configured default when the model list has no usable IDs', () => {
+  for (const model of [[], ['  '], '', ' ,， ', null]) {
+    const config = { ...configs[0], model, default_model: ' custom-model ' }
+    assert.deepEqual(getSelectableModels([config], 'text', config.id), ['custom-model'])
+  }
+  const empty = { ...configs[0], model: [], default_model: '  ' }
+  assert.deepEqual(getSelectableModels([empty], 'text', null), [])
+})
+
+test('keeps explicit model choices without appending a stale default', () => {
+  const item = { ...configs[0], model: 'a，b, c', default_model: 'old' }
+  assert.deepEqual(getSelectableModels([item], 'text', null), ['a', 'b', 'c'])
+})
