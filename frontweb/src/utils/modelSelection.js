@@ -1,10 +1,7 @@
 export function parseModelList(models, defaultModel = '') {
-  if (Array.isArray(models)) {
-    return models.map((m) => String(m).trim()).filter(Boolean)
-  }
-  if (typeof models === 'string') {
-    return models.split(/[\n,，]/).map((s) => s.trim()).filter(Boolean)
-  }
+  const items = Array.isArray(models) ? models : typeof models === 'string' ? models.split(/[\n,，]/) : []
+  const ids = items.map((m) => String(m ?? '').trim()).filter(Boolean)
+  if (ids.length) return ids
   return defaultModel ? [String(defaultModel).trim()].filter(Boolean) : []
 }
 
