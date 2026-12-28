@@ -31,7 +31,8 @@ function detectChaptersByRules(text) {
     if (isChapter) {
       if (i > currentStart) {
         const content = lines.slice(currentStart, i).join('\n').trim();
-        if (content.length > 20) {
+        // 保留原有序章过滤规则。标题后的短章也有可能是完整的一幕。
+        if (content && (currentStart > 0 || content.length > 20)) {
           chapters.push({ title: currentTitle, content });
         }
       }
@@ -41,7 +42,7 @@ function detectChaptersByRules(text) {
   }
   // 最后一章
   const lastContent = lines.slice(currentStart).join('\n').trim();
-  if (lastContent.length > 20) {
+  if (lastContent && (currentStart > 0 || lastContent.length > 20)) {
     chapters.push({ title: currentTitle, content: lastContent });
   }
   return chapters;
