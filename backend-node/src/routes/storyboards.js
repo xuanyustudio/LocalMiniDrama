@@ -242,6 +242,19 @@ function normalizeUniversalSegmentAtImageSpacing(text) {
 
 function routes(db, log) {
   return {
+    append: (req, res) => {
+      try {
+        const { expected_last, shots } = req.body || {};
+        const rows = storyboardService.appendStoryboards(db, Number(req.params.episode_id), expected_last, shots);
+        response.created(res, rows);
+      } catch (err) {
+        if (err.code === 'STALE_PREVIEW') return response.error(res, 409, err.code, err.message);
+        if (err instanceof TypeError) return response.badRequest(res, err.message);
+        if (err instanceof RangeError) return response.notFound(res, err.message);
+        log.error('storyboards append', { error: err.message });
+        response.internalError(res, '分镜追加失败，本次未写入任何分镜');
+      }
+    },
     create: (req, res) => {
       try {
         const sb = storyboardService.createStoryboard(db, log, req.body || {});
