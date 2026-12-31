@@ -21,6 +21,16 @@ export const MODELHUB_VIDEO_MODELS = [
   'kling-4.5-preview',
 ]
 
+export const AIAPI_NETWORK_PROVIDER_ID = 'aiapi-network'
+export const AIAPI_NETWORK_PROVIDER_NAME = 'AI API (aiapi.network)'
+export const AIAPI_NETWORK_BASE_URL = 'https://api.aiapi.network/v1'
+export const AIAPI_NETWORK_API_KEY_URL = 'https://aiapi.network/keys'
+
+export const AIAPI_NETWORK_TEXT_MODELS = [
+  'deepseek-v4.1-flash',
+  'glm-5.3-flash',
+]
+
 export const XINDU_TEXT_MODELS = [
   'deepseek-v3.2',
   'gpt-5.4',
@@ -56,6 +66,7 @@ export const PROVIDER_API_KEY_URLS = {
   imagineart: 'https://www.imagine.art/api',
   loopling: 'https://loopling.ai/developers/keys?lang=zh',
   modelhub: MODELHUB_API_KEY_URL,
+  [AIAPI_NETWORK_PROVIDER_ID]: AIAPI_NETWORK_API_KEY_URL,
 }
 
 export function isModelHubHostUrl(urlStr) {

@@ -223,6 +223,7 @@ cd frontweb && npm install && npm run dev
 | 星渡 Xindu（OpenAI 兼容多模型网关） | ✅ | — | — |
 | loopling | — | — | ✅ |
 | ModelHub（Seedance 2.6 / 2.5 / 2.0 等视频路由） | — | — | ✅ |
+| AI API (aiapi.network)（OpenAI 兼容多模型接口） | ✅ | — | — |
 | 本地 Ollama 等 OpenAI 兼容 | ✅ | — | — |
 | 其他 OpenAI 兼容接口 | ✅ | ✅ | — |
 

@@ -221,7 +221,15 @@ API Key：your-api-key
 模型：your-model-name
 ```
 
-常见兼容服务商：DeepSeek、星渡（Xindu，`https://xindu.xyz/v1`）、硅基流动（SiliconFlow）、Groq、OpenRouter 等。
+常见兼容服务商：DeepSeek、星渡（Xindu，`https://xindu.xyz/v1`）、硅基流动（SiliconFlow）、Groq、OpenRouter、AI API（aiapi.network）等。
+
+### AI API（aiapi.network）文本
+
+1. 在 [aiapi.network/keys](https://aiapi.network/keys) 创建 API Key
+2. 在「AI 配置」新增文本配置，厂商选择 **AI API (aiapi.network)**；或导入 `各大平台中转站配置/AIAPI-海外.json`
+3. 填入 Key，点击「拉取在线模型」选择模型（只列出文本模型），再点击「测试」
+
+Base URL 为 `https://api.aiapi.network/v1`，接口说明见 [docs.aiapi.network](https://docs.aiapi.network)。目前只接入文本；图片和视频请使用其他服务商。
 
 ---
 
