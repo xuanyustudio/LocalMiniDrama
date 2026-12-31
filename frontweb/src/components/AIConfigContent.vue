@@ -1243,6 +1243,7 @@ import PromptEditor from '@/components/PromptEditor.vue'
 import SceneModelMap from '@/components/SceneModelMap.vue'
 import Sd2AssetManagement from '@/components/Sd2AssetManagement.vue'
 import xinduLogo from '@/assets/providers/xindu.svg'
+import aiapiNetworkLogo from '@/assets/providers/aiapi-network.svg'
 import {
   XINDU_PROVIDER_ID,
   XINDU_PROVIDER_NAME,
@@ -1500,7 +1501,7 @@ const providerConfigs = {
     { id: 'openrouter', name: 'OpenRouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'deepseek/deepseek-chat', 'google/gemini-2.5-flash'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] },
     { id: XINDU_PROVIDER_ID, name: XINDU_PROVIDER_NAME, icon: xinduLogo, models: XINDU_TEXT_MODELS },
-    { id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, models: AIAPI_NETWORK_TEXT_MODELS }
+    { id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, icon: aiapiNetworkLogo, models: AIAPI_NETWORK_TEXT_MODELS }
   ],
   image: [
     { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2'] },
@@ -1701,6 +1702,7 @@ const currentProviderApiKeyUrl = computed(() => (
 const currentProviderIcon = computed(() => {
   const p = String(form.value.provider || '').trim().toLowerCase()
   if (p === XINDU_PROVIDER_ID || isXinduHostUrl(form.value.base_url)) return xinduLogo
+  if (p === AIAPI_NETWORK_PROVIDER_ID) return aiapiNetworkLogo
   return ''
 })
 

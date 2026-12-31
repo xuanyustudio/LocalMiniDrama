@@ -104,7 +104,7 @@ test('AI API (aiapi.network) is a text option that matches its preset and links 
 
   const vuePath = path.resolve(__dirname, '..', 'src', 'components', 'AIConfigContent.vue')
   const vue = fs.readFileSync(vuePath, 'utf-8')
-  assert.ok(vue.includes('{ id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, models: AIAPI_NETWORK_TEXT_MODELS }'))
+  assert.ok(vue.includes('{ id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, icon: aiapiNetworkLogo, models: AIAPI_NETWORK_TEXT_MODELS }'))
   assert.ok(vue.includes('if (p === AIAPI_NETWORK_PROVIDER_ID) return AIAPI_NETWORK_BASE_URL'))
 })
 
