@@ -99,6 +99,16 @@ export function isXinduHostUrl(urlStr) {
   }
 }
 
+/** 从其他厂商切换到 AI API 时返回 true：表单里的旧 Key 属于其他厂商，不能发给 AI API。 */
+export function shouldClearApiKeyForProvider(providerId, currentBaseUrl) {
+  if (providerId !== AIAPI_NETWORK_PROVIDER_ID) return false
+  try {
+    return new URL(currentBaseUrl).hostname !== new URL(AIAPI_NETWORK_BASE_URL).hostname
+  } catch {
+    return true
+  }
+}
+
 export function sanitizeExternalHttpUrl(rawUrl) {
   const raw = String(rawUrl || '').trim()
   if (!raw) return ''

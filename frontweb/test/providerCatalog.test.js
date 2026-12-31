@@ -24,6 +24,7 @@ import {
   isXinduHostUrl,
   isModelHubHostUrl,
   sanitizeExternalHttpUrl,
+  shouldClearApiKeyForProvider,
 } from '../src/utils/providerCatalog.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -106,6 +107,19 @@ test('AI API (aiapi.network) is a text option that matches its preset and links 
   const vue = fs.readFileSync(vuePath, 'utf-8')
   assert.ok(vue.includes('{ id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, icon: aiapiNetworkLogo, models: AIAPI_NETWORK_TEXT_MODELS }'))
   assert.ok(vue.includes('if (p === AIAPI_NETWORK_PROVIDER_ID) return AIAPI_NETWORK_BASE_URL'))
+})
+
+test('switching to AI API clears a key entered for another provider and keeps its own', () => {
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', 'https://api.openai.com/v1'), true)
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', ''), true)
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', AIAPI_NETWORK_BASE_URL), false)
+  assert.equal(shouldClearApiKeyForProvider('openai', 'https://api.deepseek.com/v1'), false)
+
+  const vuePath = path.resolve(__dirname, '..', 'src', 'components', 'AIConfigContent.vue')
+  const vue = fs.readFileSync(vuePath, 'utf-8').replaceAll('\r\n', '\n')
+  assert.ok(vue.includes(
+    "if (shouldClearApiKeyForProvider(providerId, form.value.base_url)) form.value.api_key = ''\n  form.value.base_url = getBaseUrlForProvider"
+  ))
 })
 
 test('AIConfigContent.vue wires Xindu option, brand SVG logo, and clickable Get API Key link', () => {

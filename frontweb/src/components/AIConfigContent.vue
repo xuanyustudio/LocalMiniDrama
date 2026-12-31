@@ -1254,6 +1254,7 @@ import {
   MODELHUB_BASE_URL,
   MODELHUB_VIDEO_MODELS,
   AIAPI_NETWORK_PROVIDER_ID,
+  shouldClearApiKeyForProvider,
   AIAPI_NETWORK_PROVIDER_NAME,
   AIAPI_NETWORK_BASE_URL,
   AIAPI_NETWORK_TEXT_MODELS,
@@ -1924,6 +1925,7 @@ function onProviderChange(providerId) {
     form.value.default_model = ''
     return
   }
+  if (shouldClearApiKeyForProvider(providerId, form.value.base_url)) form.value.api_key = ''
   form.value.base_url = getBaseUrlForProvider(providerId, st)
   form.value.modelText = (p.models || []).join('\n')
   form.value.default_model = (p.models && p.models[0]) || ''
