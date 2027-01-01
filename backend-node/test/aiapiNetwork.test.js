@@ -96,6 +96,43 @@ describe('AI API (aiapi.network) provider', () => {
         assert.equal(body.model, entry.default_model);
         assert.equal(body.stream, true);
         assert.deepEqual(body.response_format, { type: 'json_object' });
+        assert.equal(body.reasoning_effort, 'none');
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('turns thinking off for the preset models only, and leaves other providers unchanged', async () => {
+    const db = new Database(':memory:');
+    db.exec(`CREATE TABLE ai_service_configs (
+      id INTEGER PRIMARY KEY, service_type, provider, api_protocol, name, base_url, api_key, model,
+      default_model, endpoint, query_endpoint, priority, is_default, is_active, settings,
+      created_at, updated_at, deleted_at
+    )`);
+    try {
+      await withServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: 'ok' } }] })}\n\n`);
+        res.end('data: [DONE]\n\n');
+      }, async (base_url, requests) => {
+        const cases = [
+          ...entry.model.map((model) => ['aiapi-network', model, 'none']),
+          ['aiapi-network', 'another-model', undefined],
+          ['openai', 'deepseek-v4.1-flash', undefined],
+        ];
+        for (const [provider, model, expected] of cases) {
+          db.exec('DELETE FROM ai_service_configs');
+          service.createConfig(db, log, { ...entry, provider, base_url, api_key: 'test-key', model: [model], default_model: model });
+          await aiClient.generateText(db, log, 'text', 'prompt', '', { max_tokens: 300 });
+          await aiClient.streamGenerateText(db, log, 'text', 'prompt', '', { max_tokens: 300 }, () => {});
+          const sent = requests.splice(0);
+          assert.equal(sent.length, 2);
+          for (const { body } of sent) {
+            assert.equal(body.model, model);
+            assert.equal(body.reasoning_effort, expected);
+          }
+        }
       });
     } finally {
       db.close();
