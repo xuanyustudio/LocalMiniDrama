@@ -221,7 +221,7 @@ API Key：your-api-key
 模型：your-model-name
 ```
 
-常见兼容服务商：DeepSeek、星渡（Xindu，`https://xindu.xyz/v1`）、硅基流动（SiliconFlow）、Groq、OpenRouter、AI API（aiapi.network）等。
+常见兼容服务商：DeepSeek、星渡（Xindu，`https://xindu.xyz/v1`）、硅基流动（SiliconFlow）、Groq、OpenRouter、Voight（`https://gateway.voight.xyz/v1`）、AI API（aiapi.network）等。
 
 ### AI API（aiapi.network）文本
 

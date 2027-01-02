@@ -191,6 +191,7 @@ You can also double-click `run_dev.bat` at the project root to **start both serv
 | Xindu (OpenAI-compatible multi-model gateway) | ✅ | — | — |
 | loopling | — | — | ✅ |
 | [ModelHub](https://modelhub.cc/en/quick-start?utm_source=localminidrama&utm_medium=oss_plugin) (Seedance 2.6 / 2.5 / 2.0 video gateway) | — | — | ✅ |
+| Voight (OpenAI-compatible inference: Qwen, GLM and others) | ✅ | — | — |
 | AI API (aiapi.network) (OpenAI-compatible multi-model API) | ✅ | — | — |
 | Local (Ollama, OpenAI-compat.) | ✅ | — | — |
 | Other OpenAI-compatible APIs | ✅ | ✅ | — |

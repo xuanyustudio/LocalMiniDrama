@@ -15,6 +15,9 @@ import {
   MODELHUB_BASE_URL,
   MODELHUB_API_KEY_URL,
   MODELHUB_VIDEO_MODELS,
+  VOIGHT_BASE_URL,
+  VOIGHT_API_KEY_URL,
+  VOIGHT_TEXT_MODELS,
   AIAPI_NETWORK_PROVIDER_ID,
   AIAPI_NETWORK_PROVIDER_NAME,
   AIAPI_NETWORK_BASE_URL,
@@ -133,4 +136,19 @@ test('AIConfigContent.vue wires Xindu option, brand SVG logo, and clickable Get 
   assert.ok(vue.includes('id: XINDU_PROVIDER_ID, name: XINDU_PROVIDER_NAME, icon: xinduLogo, models: XINDU_TEXT_MODELS'))
   assert.ok(vue.includes(':href="currentProviderApiKeyUrl" target="_blank" rel="noopener noreferrer"'))
   assert.ok(vue.includes("if (p === 'xindu') return XINDU_BASE_URL"))
+})
+
+test('Voight preset matches the importable config and is wired in AIConfigContent.vue', () => {
+  const root = path.resolve(__dirname, '..')
+  const [config] = JSON.parse(
+    fs.readFileSync(path.resolve(root, '..', '各大平台中转站配置', 'Voight-海外.json'), 'utf-8')
+  )
+  assert.equal(config.base_url, VOIGHT_BASE_URL)
+  assert.deepEqual(config.model, VOIGHT_TEXT_MODELS)
+  assert.equal(getProviderApiKeyUrl('voight'), VOIGHT_API_KEY_URL)
+
+  const vue = fs.readFileSync(path.resolve(root, 'src', 'components', 'AIConfigContent.vue'), 'utf-8')
+  assert.ok(vue.includes('id: VOIGHT_PROVIDER_ID, name: VOIGHT_PROVIDER_NAME, icon: voightLogo, models: VOIGHT_TEXT_MODELS'))
+  assert.ok(vue.includes("if (p === 'voight') return VOIGHT_BASE_URL"))
+  assert.ok(vue.includes("voight: 'openai'"))
 })
