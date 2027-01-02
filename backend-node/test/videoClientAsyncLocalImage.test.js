@@ -109,10 +109,19 @@ describe('videoClient local image reads do not block the event loop', () => {
 
   it('loadViduReferenceImageBuffer: missing local file falls back to fetch (returns null without server)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-storage-'));
+    const origFetch = global.fetch;
+    const fetchedUrls = [];
+    // 不依赖 5679 端口空闲：本机若已有服务占用该端口，真实 fetch 会拿到 HTML 而不是失败。
+    global.fetch = async (url) => {
+      fetchedUrls.push(String(url));
+      throw new Error('connect ECONNREFUSED 127.0.0.1:5679');
+    };
     try {
       const result = await loadViduReferenceImageBuffer(`${LOCAL_BASE}/static/missing.png`, null, dir, fakeLog, 1);
       assert.equal(result, null);
+      assert.deepEqual(fetchedUrls, [`${LOCAL_BASE}/static/missing.png`]);
     } finally {
+      global.fetch = origFetch;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
