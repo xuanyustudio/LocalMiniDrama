@@ -1,0 +1,20 @@
+[
+  {
+    "service_type": "text",
+    "provider": "nodecode",
+    "api_protocol": "openai",
+    "name": "Nodecode LLM 剧本对话 (Cyber v1)",
+    "base_url": "https://api.nodecode.ai/v1",
+    "api_key": "your_nodecode_api_key",
+    "model": [
+      "nodecode-cyber-v1"
+    ],
+    "default_model": "nodecode-cyber-v1",
+    "endpoint": "",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
