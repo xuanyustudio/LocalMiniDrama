@@ -31,6 +31,18 @@ export const XINDU_TEXT_MODELS = [
   'gemini-2.5-flash',
 ]
 
+export const VOIGHT_PROVIDER_ID = 'voight'
+export const VOIGHT_PROVIDER_NAME = 'Voight'
+export const VOIGHT_BASE_URL = 'https://gateway.voight.xyz/v1'
+export const VOIGHT_API_KEY_URL = 'https://dashboard.voight.xyz/keys'
+
+export const VOIGHT_TEXT_MODELS = [
+  'qwen/qwen4-35b-a3b',
+  'qwen/qwen3.8-27b',
+  'z-ai/glm-5.4',
+  'z-ai/glm-5.3-flash',
+]
+
 export const PROVIDER_API_KEY_URLS = {
   xindu: XINDU_API_KEY_URL,
   openai: 'https://platform.openai.com/api-keys',
@@ -56,6 +68,7 @@ export const PROVIDER_API_KEY_URLS = {
   imagineart: 'https://www.imagine.art/api',
   loopling: 'https://loopling.ai/developers/keys?lang=zh',
   modelhub: MODELHUB_API_KEY_URL,
+  voight: VOIGHT_API_KEY_URL,
 }
 
 export function isModelHubHostUrl(urlStr) {

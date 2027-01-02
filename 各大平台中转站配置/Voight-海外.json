@@ -1,0 +1,23 @@
+[
+  {
+    "service_type": "text",
+    "provider": "voight",
+    "api_protocol": "openai",
+    "name": "Voight 文本/剧本对话 (Qwen / GLM)",
+    "base_url": "https://gateway.voight.xyz/v1",
+    "api_key": "your_voight_api_key",
+    "model": [
+      "qwen/qwen4-35b-a3b",
+      "qwen/qwen3.8-27b",
+      "z-ai/glm-5.4",
+      "z-ai/glm-5.3-flash"
+    ],
+    "default_model": "qwen/qwen4-35b-a3b",
+    "endpoint": "/chat/completions",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]
