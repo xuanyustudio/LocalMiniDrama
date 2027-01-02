@@ -253,6 +253,19 @@ function resolveArkTextModel(config, model) {
   return remapArkModelId(config?.base_url, id);
 }
 
+const AIAPI_NETWORK_NO_THINKING_MODELS = ['deepseek-v4.1-flash', 'glm-5.3-flash'];
+
+/**
+ * AI API (aiapi.network) 的预设模型默认开启思考，思考内容计入 max_tokens，短任务可能只返回思考过程。
+ * 未显式指定 reasoning_effort 时关闭；其他模型不一定接受 none，保持不变。
+ */
+function applyAiapiNetworkChatOptions(config, body) {
+  if (!body || typeof body !== 'object') return body;
+  if (String(config?.provider || '').trim().toLowerCase() !== 'aiapi-network') return body;
+  if (body.reasoning_effort || !AIAPI_NETWORK_NO_THINKING_MODELS.includes(body.model)) return body;
+  return { ...body, reasoning_effort: 'none' };
+}
+
 /**
  * 方舟 DeepSeek V4 / Seed 2.x 默认开启深度思考，剧本生成会变慢且容易吃掉输出额度。
  * 未显式指定 thinking 时关闭。
@@ -463,7 +476,7 @@ async function generateText(db, log, serviceType, userPrompt, systemPrompt, opti
     ...(finalMaxTokens != null ? { max_tokens: finalMaxTokens } : {}),
     ...(json_mode ? { response_format: { type: 'json_object' } } : {}),
   };
-  body = applyWorkbenchChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body)));
+  body = applyWorkbenchChatOptions(config, applyAiapiNetworkChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body))));
   const startMs = Date.now();
   log.info('AI generateText request', { url: url.slice(0, 60), model, max_tokens: body.max_tokens ?? '(model default)', json_mode, stream: true });
   const onProgress = (receivedLen, event, accumulated) => {
@@ -573,7 +586,7 @@ async function streamGenerateText(db, log, serviceType, userPrompt, systemPrompt
     ...(finalMaxTokens != null ? { max_tokens: finalMaxTokens } : {}),
     ...(json_mode ? { response_format: { type: 'json_object' } } : {}),
   };
-  body = applyWorkbenchChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body)));
+  body = applyWorkbenchChatOptions(config, applyAiapiNetworkChatOptions(config, applyVolcChatOptions(config, applyDeepSeekChatOptions(config, body))));
   const silenceMs = options.silence_timeout_ms != null ? Number(options.silence_timeout_ms) : 120000;
   const startMs = Date.now();
   log.info('AI streamGenerateText request', {
@@ -738,7 +751,7 @@ async function generateTextWithVision(db, log, serviceType, userPrompt, systemPr
     // 推理模型不支持 temperature，跳过
     ...(isReasoningModel ? {} : { temperature: Number(temperature) }),
   };
-  const requestBody = applyVolcChatOptions(config, body);
+  const requestBody = applyAiapiNetworkChatOptions(config, applyVolcChatOptions(config, body));
 
   const startMs = Date.now();
   let res;

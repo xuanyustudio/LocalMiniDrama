@@ -811,6 +811,10 @@ async function fetchRemoteModels(opts = {}) {
     throw new Error(`拉取模型列表失败 (${res.status}): ${text.slice(0, 200)}`);
   }
   const body = await res.json();
+  // AI API (aiapi.network) 的模型列表包含图片、视频等类型，文本配置只保留 type 为 text 的模型
+  if (serviceType === 'text' && opts.provider === 'aiapi-network' && Array.isArray(body?.data)) {
+    body.data = body.data.filter((item) => item?.type === 'text');
+  }
   const models = parseOpenAiModelsPayload(body);
   return { source: 'openai_models', models };
 }

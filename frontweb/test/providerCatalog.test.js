@@ -18,10 +18,16 @@ import {
   VOIGHT_BASE_URL,
   VOIGHT_API_KEY_URL,
   VOIGHT_TEXT_MODELS,
+  AIAPI_NETWORK_PROVIDER_ID,
+  AIAPI_NETWORK_PROVIDER_NAME,
+  AIAPI_NETWORK_BASE_URL,
+  AIAPI_NETWORK_API_KEY_URL,
+  AIAPI_NETWORK_TEXT_MODELS,
   getProviderApiKeyUrl,
   isXinduHostUrl,
   isModelHubHostUrl,
   sanitizeExternalHttpUrl,
+  shouldClearApiKeyForProvider,
 } from '../src/utils/providerCatalog.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -87,6 +93,36 @@ test('ModelHub catalog exposes verified Seedance 2.6/2.5/2.0 models, base URL, a
   assert.ok(vue.includes('{ id: MODELHUB_PROVIDER_ID, name: MODELHUB_PROVIDER_NAME, models: MODELHUB_VIDEO_MODELS }'))
   assert.ok(vue.includes("if (p === 'modelhub') return MODELHUB_BASE_URL"))
   assert.ok(vue.includes('value="modelhub"'))
+})
+
+test('AI API (aiapi.network) is a text option that matches its preset and links to the key page', () => {
+  assert.equal(AIAPI_NETWORK_PROVIDER_NAME, 'AI API (aiapi.network)')
+  assert.equal(AIAPI_NETWORK_API_KEY_URL, 'https://aiapi.network/keys')
+  assert.equal(getProviderApiKeyUrl('aiapi-network'), AIAPI_NETWORK_API_KEY_URL)
+
+  const presetPath = path.resolve(__dirname, '..', '..', '各大平台中转站配置', 'AIAPI-海外.json')
+  const [preset] = JSON.parse(fs.readFileSync(presetPath, 'utf-8'))
+  assert.equal(preset.provider, AIAPI_NETWORK_PROVIDER_ID)
+  assert.equal(preset.base_url, AIAPI_NETWORK_BASE_URL)
+  assert.deepEqual(preset.model, AIAPI_NETWORK_TEXT_MODELS)
+
+  const vuePath = path.resolve(__dirname, '..', 'src', 'components', 'AIConfigContent.vue')
+  const vue = fs.readFileSync(vuePath, 'utf-8')
+  assert.ok(vue.includes('{ id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, icon: aiapiNetworkLogo, models: AIAPI_NETWORK_TEXT_MODELS }'))
+  assert.ok(vue.includes('if (p === AIAPI_NETWORK_PROVIDER_ID) return AIAPI_NETWORK_BASE_URL'))
+})
+
+test('switching to AI API clears a key entered for another provider and keeps its own', () => {
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', 'https://api.openai.com/v1'), true)
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', ''), true)
+  assert.equal(shouldClearApiKeyForProvider('aiapi-network', AIAPI_NETWORK_BASE_URL), false)
+  assert.equal(shouldClearApiKeyForProvider('openai', 'https://api.deepseek.com/v1'), false)
+
+  const vuePath = path.resolve(__dirname, '..', 'src', 'components', 'AIConfigContent.vue')
+  const vue = fs.readFileSync(vuePath, 'utf-8').replaceAll('\r\n', '\n')
+  assert.ok(vue.includes(
+    "if (shouldClearApiKeyForProvider(providerId, form.value.base_url)) form.value.api_key = ''\n  form.value.base_url = getBaseUrlForProvider"
+  ))
 })
 
 test('AIConfigContent.vue wires Xindu option, brand SVG logo, and clickable Get API Key link', () => {

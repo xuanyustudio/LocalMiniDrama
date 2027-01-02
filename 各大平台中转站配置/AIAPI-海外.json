@@ -1,0 +1,21 @@
+[
+  {
+    "service_type": "text",
+    "provider": "aiapi-network",
+    "api_protocol": "openai",
+    "name": "AI API (aiapi.network) 文本/剧本对话",
+    "base_url": "https://api.aiapi.network/v1",
+    "api_key": "",
+    "model": [
+      "deepseek-v4.1-flash",
+      "glm-5.3-flash"
+    ],
+    "default_model": "deepseek-v4.1-flash",
+    "endpoint": "/chat/completions",
+    "query_endpoint": "",
+    "priority": 0,
+    "is_default": false,
+    "is_active": true,
+    "settings": null
+  }
+]

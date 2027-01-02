@@ -224,6 +224,7 @@ cd frontweb && npm install && npm run dev
 | loopling | — | — | ✅ |
 | ModelHub（Seedance 2.6 / 2.5 / 2.0 等视频路由） | — | — | ✅ |
 | Voight（OpenAI 兼容模型服务，Qwen / GLM 等） | ✅ | — | — |
+| AI API (aiapi.network)（OpenAI 兼容多模型接口） | ✅ | — | — |
 | 本地 Ollama 等 OpenAI 兼容 | ✅ | — | — |
 | 其他 OpenAI 兼容接口 | ✅ | ✅ | — |
 

@@ -21,6 +21,16 @@ export const MODELHUB_VIDEO_MODELS = [
   'kling-4.5-preview',
 ]
 
+export const AIAPI_NETWORK_PROVIDER_ID = 'aiapi-network'
+export const AIAPI_NETWORK_PROVIDER_NAME = 'AI API (aiapi.network)'
+export const AIAPI_NETWORK_BASE_URL = 'https://api.aiapi.network/v1'
+export const AIAPI_NETWORK_API_KEY_URL = 'https://aiapi.network/keys'
+
+export const AIAPI_NETWORK_TEXT_MODELS = [
+  'deepseek-v4.1-flash',
+  'glm-5.3-flash',
+]
+
 export const XINDU_TEXT_MODELS = [
   'deepseek-v3.2',
   'gpt-5.4',
@@ -69,6 +79,7 @@ export const PROVIDER_API_KEY_URLS = {
   loopling: 'https://loopling.ai/developers/keys?lang=zh',
   modelhub: MODELHUB_API_KEY_URL,
   voight: VOIGHT_API_KEY_URL,
+  [AIAPI_NETWORK_PROVIDER_ID]: AIAPI_NETWORK_API_KEY_URL,
 }
 
 export function isModelHubHostUrl(urlStr) {
@@ -98,6 +109,16 @@ export function isXinduHostUrl(urlStr) {
     return host === 'xindu.xyz' || host.endsWith('.xindu.xyz')
   } catch {
     return false
+  }
+}
+
+/** 从其他厂商切换到 AI API 时返回 true：表单里的旧 Key 属于其他厂商，不能发给 AI API。 */
+export function shouldClearApiKeyForProvider(providerId, currentBaseUrl) {
+  if (providerId !== AIAPI_NETWORK_PROVIDER_ID) return false
+  try {
+    return new URL(currentBaseUrl).hostname !== new URL(AIAPI_NETWORK_BASE_URL).hostname
+  } catch {
+    return true
   }
 }
 

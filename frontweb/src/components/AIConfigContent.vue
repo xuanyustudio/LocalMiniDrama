@@ -1244,6 +1244,7 @@ import SceneModelMap from '@/components/SceneModelMap.vue'
 import Sd2AssetManagement from '@/components/Sd2AssetManagement.vue'
 import xinduLogo from '@/assets/providers/xindu.svg'
 import voightLogo from '@/assets/providers/voight.svg'
+import aiapiNetworkLogo from '@/assets/providers/aiapi-network.svg'
 import {
   XINDU_PROVIDER_ID,
   XINDU_PROVIDER_NAME,
@@ -1257,6 +1258,11 @@ import {
   VOIGHT_PROVIDER_NAME,
   VOIGHT_BASE_URL,
   VOIGHT_TEXT_MODELS,
+  AIAPI_NETWORK_PROVIDER_ID,
+  shouldClearApiKeyForProvider,
+  AIAPI_NETWORK_PROVIDER_NAME,
+  AIAPI_NETWORK_BASE_URL,
+  AIAPI_NETWORK_TEXT_MODELS,
   getProviderApiKeyUrl,
   isXinduHostUrl,
 } from '@/utils/providerCatalog'
@@ -1501,7 +1507,8 @@ const providerConfigs = {
     { id: 'openrouter', name: 'OpenRouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'deepseek/deepseek-chat', 'google/gemini-2.5-flash'] },
     { id: 'wanyou', name: '万有引力 API (lxmone.xyz)', models: ['deepseek-v4.1-flash', 'qwen3.8-max', 'glm-5.3', 'kimi-k3.1-pro', 'claude-sonnet-5-5'] },
     { id: XINDU_PROVIDER_ID, name: XINDU_PROVIDER_NAME, icon: xinduLogo, models: XINDU_TEXT_MODELS },
-    { id: VOIGHT_PROVIDER_ID, name: VOIGHT_PROVIDER_NAME, icon: voightLogo, models: VOIGHT_TEXT_MODELS }
+    { id: VOIGHT_PROVIDER_ID, name: VOIGHT_PROVIDER_NAME, icon: voightLogo, models: VOIGHT_TEXT_MODELS },
+    { id: AIAPI_NETWORK_PROVIDER_ID, name: AIAPI_NETWORK_PROVIDER_NAME, icon: aiapiNetworkLogo, models: AIAPI_NETWORK_TEXT_MODELS }
   ],
   image: [
     { id: 'cheap_seedance2', name: '低价 Seedance2', models: ['gpt-image-2.6-count-fd-1', 'gpt-image-2-count-fd-1', 'gpt-image-2.5-count-fd-1', 'qwen-image-count-mf-1', 'nano-banana-2.1-count-fd-1', 'kling-image-count-mf-1', 'gpt-image-2-count-fd-2', 'nano-banana-2.1-count-fd-2', 'seedream5.5-count-fd-1', 'nano-banana-2-count-mf-1', 'seedream5.0-count-mf-1', 'gpt-image-2-count-fd-3', 'nano-banana-2-count-fd-1', 'nano-banana-2-count-fd-2', 'nanobanana-pro-count-fd-1', 'gpt-image-2.6-count-fd-2', 'nanobanana-pro-count-fd-2'] },
@@ -1611,6 +1618,7 @@ const providerProtocolMap = {
   openrouter: 'openrouter',
   wanyou: 'wanyou',
   xindu: 'openai',
+  [AIAPI_NETWORK_PROVIDER_ID]: 'openai',
   imagineart: 'imagineart',
   loopling: 'loopling',
   modelhub: 'modelhub',
@@ -1654,6 +1662,7 @@ function getBaseUrlForProvider(provider, serviceType) {
   if (p === 'loopling') return 'https://loopling.ai/v1'
   if (p === 'modelhub') return MODELHUB_BASE_URL
   if (p === 'voight') return VOIGHT_BASE_URL
+  if (p === AIAPI_NETWORK_PROVIDER_ID) return AIAPI_NETWORK_BASE_URL
   return 'https://api.chatfire.site/v1'
 }
 
@@ -1703,6 +1712,7 @@ const currentProviderIcon = computed(() => {
   const p = String(form.value.provider || '').trim().toLowerCase()
   if (p === XINDU_PROVIDER_ID || isXinduHostUrl(form.value.base_url)) return xinduLogo
   if (p === VOIGHT_PROVIDER_ID) return voightLogo
+  if (p === AIAPI_NETWORK_PROVIDER_ID) return aiapiNetworkLogo
   return ''
 })
 
@@ -1924,6 +1934,7 @@ function onProviderChange(providerId) {
     form.value.default_model = ''
     return
   }
+  if (shouldClearApiKeyForProvider(providerId, form.value.base_url)) form.value.api_key = ''
   form.value.base_url = getBaseUrlForProvider(providerId, st)
   form.value.modelText = (p.models || []).join('\n')
   form.value.default_model = (p.models && p.models[0]) || ''
